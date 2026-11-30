@@ -1,0 +1,8 @@
+node_modules/
+dist/
+cert/
+.env*
+!.env.example
+*.xlsx
+*.csv
+*.log
