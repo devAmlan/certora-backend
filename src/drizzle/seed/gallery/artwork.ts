@@ -4,6 +4,8 @@
  * portrait 794×1123), the unit design documents use. Colours are artwork, not theme tokens.
  */
 
+import { ELEMENT_ARTWORK } from "./element-artwork";
+
 export const A4_LANDSCAPE = { width: 1123, height: 794 } as const;
 export const A4_PORTRAIT = { width: 794, height: 1123 } as const;
 
@@ -256,8 +258,9 @@ function seal(color: string, light: string): string {
 	);
 }
 
-/** artwork name (`builtin:<name>`) → SVG markup */
+/** artwork name (`builtin:<name>`) → SVG markup; includes the Elements-panel artwork */
 export const ARTWORK: Readonly<Record<string, string>> = {
+	...ELEMENT_ARTWORK,
 	"frame-classic-navy-landscape": classicLandscape("#1e3a8a"),
 	"frame-classic-burgundy-landscape": classicLandscape("#881337"),
 	"frame-ornate-gold-landscape": ornateLandscape(),
