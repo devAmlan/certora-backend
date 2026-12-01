@@ -11,7 +11,7 @@
 		"dev:watch": "cross-env NODE_ENV=development tsx watch --env-file=.env.development src/server.ts",
 		"build": "tsc && tsc-alias && fix-esm-import-path dist",
 		"prod": "node --env-file=.env.production dist/server.js",
-		"test": "bun test",
+		"test": "bun test --env-file=.env.development",
 		"lint": "biome check .",
 		"fix": "biome check . --write",
 		"format": "biome format . --write",
@@ -31,6 +31,7 @@
 		"dotenv": "^18.0.10",
 		"drizzle-orm": "^0.45.4",
 		"hono": "^4.13.23",
+		"ioredis": "^6.1.0",
 		"pg": "^8.23.1",
 		"zod": "^4.6.7"
 	},

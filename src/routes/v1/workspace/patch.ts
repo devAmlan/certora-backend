@@ -1,11 +1,10 @@
 import { createRoute } from "@hono/zod-openapi";
 import { openApiErrorResponses } from "@/libs/errors/errorResponses";
 import { OpenStatusApiError } from "@/libs/errors/main-util";
+import { requirePermission } from "@/middlewares/rbac";
 import { updateIfExists } from "@/repositories/workspace";
 import type { workspaceApi } from "./index";
 import { PatchWorkspaceSchema, WorkspaceResponseSchema } from "./schema";
-
-const EDITOR_ROLES = new Set(["owner", "admin"]);
 
 const patchRoute = createRoute({
 	method: "patch",
@@ -13,6 +12,7 @@ const patchRoute = createRoute({
 	summary: "Update the active workspace",
 	description: "Owners and admins only. Only the fields provided change.",
 	path: "/",
+	middleware: [requirePermission("workspace", "edit")] as const,
 	request: {
 		body: {
 			description: "Fields to update",
@@ -32,13 +32,6 @@ export const registerPatchWorkspace = (api: typeof workspaceApi) => {
 	return api.openapi(patchRoute, async (c) => {
 		const body = c.req.valid("json");
 		const active = c.get("workspace");
-
-		if (!EDITOR_ROLES.has(active.role)) {
-			throw new OpenStatusApiError({
-				code: "FORBIDDEN",
-				message: "Only workspace owners and admins can change workspace settings",
-			});
-		}
 
 		const updated = await updateIfExists(active.id, body);
 		if (!updated) {
