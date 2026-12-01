@@ -5,6 +5,7 @@ export const RESOURCE_ACTIONS = {
 	workspace: ["view", "edit"],
 	/** `viewPrivate`: see other members' private designs */
 	design: ["view", "viewPrivate", "create", "edit", "delete"],
+	certificateTemplate: ["view", "create", "edit", "delete"],
 } as const;
 
 export type Resource = keyof typeof RESOURCE_ACTIONS;
@@ -17,14 +18,17 @@ export const PERMISSIONS: Record<WorkspaceRole, RolePermissions> = {
 	owner: {
 		workspace: ["view", "edit"],
 		design: ["view", "viewPrivate", "create", "edit", "delete"],
+		certificateTemplate: ["view", "create", "edit", "delete"],
 	},
 	admin: {
 		workspace: ["view", "edit"],
 		design: ["view", "viewPrivate", "create", "edit", "delete"],
+		certificateTemplate: ["view", "create", "edit", "delete"],
 	},
 	member: {
 		workspace: ["view"],
 		design: ["view", "create", "edit"],
+		certificateTemplate: ["view", "create", "edit"],
 	},
 };
 

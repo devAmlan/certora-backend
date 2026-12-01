@@ -1,4 +1,5 @@
 import { PLAN_CERTIFICATE_LIMITS } from "@/constants/plans";
+import { countForWorkspace as countCertificateTemplates } from "@/repositories/certificate-template";
 import { countForWorkspace as countDesigns } from "@/repositories/design";
 import type { WorkspacePlan } from "@/repositories/workspace";
 
@@ -18,7 +19,7 @@ export type OnboardingProgress = {
 };
 
 /*
- * The tables these read from (certificate templates §7, certificates §9) are not
+ * The tables these read from (certificates §9) are not
  * built yet, so the counts below are 0 until each resource lands; swap in its repository count then.
  */
 async function countCertificatesIssuedSince(_workspaceId: string, _since: Date): Promise<number> {
@@ -38,7 +39,7 @@ const ONBOARDING_STEPS: {
 	{
 		id: "create_certificate_template",
 		label: "Create a certificate template",
-		isDone: async () => false,
+		isDone: async (workspaceId) => (await countCertificateTemplates(workspaceId)) > 0,
 	},
 	{
 		id: "issue_certificate",

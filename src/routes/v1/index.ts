@@ -6,6 +6,7 @@ import { handleZodError } from "@/libs/errors/main-util";
 import type { HonoEnv } from "@/libs/types/hono-types";
 import { getAllowedOrigins } from "@/libs/utils/cors-origins";
 import { authApi } from "./auth";
+import { certificateTemplatesApi } from "./certificate-templates";
 import { designsApi } from "./designs";
 import { galleryApi } from "./gallery";
 import { publicApi } from "./public";
@@ -30,6 +31,7 @@ api.route("/auth", authApi);
 api.route("/workspaces", workspacesApi);
 api.route("/workspace", workspaceApi);
 api.route("/designs", designsApi);
+api.route("/certificate-templates", certificateTemplatesApi);
 api.route("/gallery", galleryApi);
 api.route("/public", publicApi);
 

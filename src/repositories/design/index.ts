@@ -8,5 +8,15 @@ export type {
 	DesignSummary,
 	DesignUpdateData,
 	DesignViewer,
+	DesignWithUsage,
 } from "./design";
-export { archive, countForWorkspace, create, findAll, findById, updateIfExists } from "./design";
+export {
+	archive,
+	countForWorkspace,
+	countTemplatesUsing,
+	create,
+	findAll,
+	findAttachable,
+	findById,
+	updateIfExists,
+} from "./design";

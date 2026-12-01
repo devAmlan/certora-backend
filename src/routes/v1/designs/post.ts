@@ -40,6 +40,6 @@ export const registerPostDesign = (api: typeof designsApi) => {
 			document: body.document,
 		});
 		await invalidateDesignCache();
-		return c.json(toDesignResponse(row), 201);
+		return c.json(toDesignResponse(row, 0), 201);
 	});
 };

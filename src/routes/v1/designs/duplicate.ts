@@ -55,6 +55,6 @@ export const registerDuplicateDesign = (api: typeof designsApi) => {
 		});
 
 		await invalidateDesignCache();
-		return c.json(toDesignResponse(copy), 201);
+		return c.json(toDesignResponse(copy, 0), 201);
 	});
 };

@@ -525,7 +525,7 @@ Body:
 
 Body (all optional): `name`, `kind`, `document`, `isPrivate`.
 
-`200` → Design. Errors: `400`, `404`.
+`200` → Design. Errors: `400`, `404`, `409` (making private a design that certificate templates use: detach it first).
 
 Changing a design does not change certificates already issued with it.
 
@@ -696,11 +696,11 @@ Query: list params plus:
 | Filter                         | Values      |
 | ------------------------------ | ----------- |
 | `createdAtFrom`, `createdAtTo` | Dates       |
-| `designId`, `designIdNot`      | Design UUID |
+| `designId`, `designIdNot`      | Design UUIDs, comma-separated: uses any / none of them |
 
-Sort fields: `createdAt`, `name`.
+Sort fields: `createdAt`, `name`. `search` matches the name.
 
-`200` → paginated list of Certificate template.
+`200` → paginated list of Certificate template (with `designs`). Cached (`X-Cache-Status`).
 
 ### `POST /v1/certificate-templates`
 
@@ -708,12 +708,12 @@ Body:
 
 | Field                     | Type                          | Rules                                              |
 | ------------------------- | ----------------------------- | -------------------------------------------------- |
-| `name`                    | string                        | Required, 1–120 chars; unique within the workspace |
-| `designIds`               | uuid[]                        | At least one design; none may be private           |
+| `name`                    | string                        | Required, 1–120 chars; unique within the workspace (case-insensitive, among templates not deleted) |
+| `designIds`               | uuid[]                        | 1–20 designs, in display order (duplicates ignored); none may be private |
 | `type`, `level`, `format` | enums                         | Optional                                           |
 | `duration`                | `{ value: number ≥ 0, unit }` | Optional                                           |
-| `description`             | string                        | Optional, ≤ 2000 chars; plain text                 |
-| `skills`                  | string[]                      | Optional, each 1–50 chars, ≤ 30 items              |
+| `description`             | string \| null               | Optional, ≤ 2000 chars; plain text; empty clears it |
+| `skills`                  | string[]                      | Optional, each 1–50 chars (trimmed), ≤ 30 items    |
 
 `201` → Certificate template. Errors: `400`, `404` (unknown design), `409` (name taken, or a design is private: make it public first).
 
@@ -723,15 +723,15 @@ Body:
 
 ### `PATCH /v1/certificate-templates/{id}`
 
-Body: any field from create. `200` → Certificate template. Errors: `400`, `404`, `409`.
+Body: any field from create (at least one). `designIds` replaces the attached designs; `type`, `level`, `format`, `duration` and `description` accept `null` to clear. `200` → Certificate template. Errors: `400`, `404`, `409`.
 
 ### `DELETE /v1/certificate-templates/{id}`
 
-Archives the template. `204`. Errors: `404`, `409` (has issued certificates).
+Archives the template; its designs are kept (and no longer count as used). Owners and admins only. `204`. Errors: `403`, `404`, `409` (has issued certificates; enforced once certificates exist).
 
 ### `POST /v1/certificate-templates/{id}/copy`
 
-Body: `{ "name": string }` (optional). `201` → Certificate template.
+Copies the details and designs. Body: `{ "name": string }` (optional; default `Copy of <name>`, then `Copy of <name> (2)`, … if taken). `201` → Certificate template. Errors: `404`, `409` (given name taken).
 
 ### `PUT /v1/certificate-templates/{id}/designs`
 
@@ -741,7 +741,9 @@ Attach/detach designs ("Attach design" dialog). Body: `{ "designIds": uuid[] }` 
 
 Enum values for the template form.
 
-`200` → `{ "types": [], "levels": [], "formats": [], "durationUnits": [] }`.
+`200` → `{ "types": Option[], "levels": Option[], "formats": Option[], "durationUnits": Option[] }`, where `Option` is `{ "value": "course", "label": "Course" }`.
+
+Permissions: members can view, create, edit and copy templates; owners and admins can also delete. `issuedCount` is `0` until certificates (§9) exist.
 
 ---
 

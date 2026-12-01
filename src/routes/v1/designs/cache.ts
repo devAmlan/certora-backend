@@ -1,11 +1,13 @@
 import { redisCache } from "@/libs/cache";
 
-export const DESIGNS_CACHE_PATTERN = "GET:/v1/designs*";
+/** Design lists, plus template lists, which embed design names. */
+const PATTERNS = ["GET:/v1/designs*", "GET:/v1/certificate-templates*"] as const;
 
-/** Drops every cached design list. Never throws: a Redis failure must not fail the mutation. */
+/** Drops cached design and certificate template lists. Never throws: a Redis failure must not fail the mutation. */
 export async function invalidateDesignCache(): Promise<void> {
 	try {
-		const deleted = await redisCache.deletePattern(DESIGNS_CACHE_PATTERN);
+		const counts = await Promise.all(PATTERNS.map((pattern) => redisCache.deletePattern(pattern)));
+		const deleted = counts.reduce((sum, n) => sum + n, 0);
 		if (deleted > 0) console.log(`🔄 [designs] invalidated ${deleted} cached list(s)`);
 	} catch (err) {
 		console.error(

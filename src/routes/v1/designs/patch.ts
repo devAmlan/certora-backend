@@ -2,11 +2,12 @@ import { createRoute } from "@hono/zod-openapi";
 import { openApiErrorResponses } from "@/libs/errors/errorResponses";
 import { OpenStatusApiError } from "@/libs/errors/main-util";
 import { requirePermission } from "@/middlewares/rbac";
-import { updateIfExists } from "@/repositories/design";
+import { findById, updateIfExists } from "@/repositories/design";
 import { invalidateDesignCache } from "./cache";
 import type { designsApi } from "./index";
 import { DesignIdParamSchema, DesignResponseSchema, PatchDesignSchema } from "./schema";
 import { toDesignResponse } from "./serialize";
+import { assertNotUsedByTemplates } from "./template-usage";
 import { designViewer } from "./viewer";
 
 const patchRoute = createRoute({
@@ -39,12 +40,22 @@ export const registerPatchDesign = (api: typeof designsApi) => {
 		const { id } = c.req.valid("param");
 		const body = c.req.valid("json");
 
-		const updated = await updateIfExists(id, designViewer(c), body);
+		const viewer = designViewer(c);
+		const current = await findById(id, viewer);
+		if (!current) {
+			throw new OpenStatusApiError({ code: "NOT_FOUND", message: "Design not found" });
+		}
+		// templates only use public designs: everyone issuing from them must be able to open them
+		if (body.isPrivate === true && !current.isPrivate) {
+			await assertNotUsedByTemplates(id, "make this design private");
+		}
+
+		const updated = await updateIfExists(id, viewer, body);
 		if (!updated) {
 			throw new OpenStatusApiError({ code: "NOT_FOUND", message: "Design not found" });
 		}
 
 		await invalidateDesignCache();
-		return c.json(toDesignResponse(updated), 200);
+		return c.json(toDesignResponse(updated, current.usedInTemplateCount), 200);
 	});
 };

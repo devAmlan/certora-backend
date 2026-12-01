@@ -32,6 +32,6 @@ export const registerGetDesign = (api: typeof designsApi) => {
 		if (!row) {
 			throw new OpenStatusApiError({ code: "NOT_FOUND", message: "Design not found" });
 		}
-		return c.json(toDesignResponse(row), 200);
+		return c.json(toDesignResponse(row, row.usedInTemplateCount), 200);
 	});
 };

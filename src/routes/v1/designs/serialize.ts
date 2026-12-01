@@ -13,15 +13,17 @@ export function toDesignSummary(row: DesignSummary): DesignSummaryResponse {
 		isPrivate: row.isPrivate,
 		thumbnailUrl: row.thumbnailUrl,
 		page: row.page,
-		// Certificate templates (§7) do not exist yet.
-		usedInTemplateCount: 0,
+		usedInTemplateCount: row.usedInTemplateCount,
 		createdAt: row.createdAt.toISOString(),
 		updatedAt: row.updatedAt.toISOString(),
 	};
 }
 
-/** Full design; `document` was validated against `DesignDocumentSchema` before it was stored. */
-export function toDesignResponse(row: Design): DesignResponse {
+/**
+ * Full design; `document` was validated against `DesignDocumentSchema` before it was stored.
+ * `usedInTemplateCount` comes from the row when it was read with usage, else pass it.
+ */
+export function toDesignResponse(row: Design, usedInTemplateCount: number): DesignResponse {
 	const document = row.document as z.output<typeof DesignDocumentSchema>;
-	return { ...toDesignSummary({ ...row, page: document.page }), document };
+	return { ...toDesignSummary({ ...row, page: document.page, usedInTemplateCount }), document };
 }
