@@ -6,7 +6,7 @@ import { logger } from "hono/logger";
 import { prettyJSON } from "hono/pretty-json";
 import { requestId } from "hono/request-id";
 import { db } from "@/drizzle/db";
-import { handleError } from "@/libs/errors/main-util";
+import { handleError, OpenStatusApiError } from "@/libs/errors/main-util";
 import { getAllowedOrigins } from "@/libs/utils/cors-origins";
 import { api } from "@/routes/v1";
 
@@ -18,7 +18,7 @@ app.use(
 	cors({
 		origin: (origin) => (allowedOrigins.has(origin) ? origin : null),
 		credentials: true,
-		exposeHeaders: ["X-Cache-Status"],
+		exposeHeaders: ["X-Cache-Status", "Content-Disposition"],
 	}),
 );
 app.use(requestId());
@@ -27,6 +27,16 @@ app.use(prettyJSON());
 app.use(httpInstrumentationMiddleware({ serviceName: "certora-backend" }));
 
 app.onError(handleError);
+// unknown routes get the standard error JSON, not Hono's plain-text "404 Not Found"
+app.notFound((c) =>
+	handleError(
+		new OpenStatusApiError({
+			code: "NOT_FOUND",
+			message: `No route for ${c.req.method} ${c.req.path}`,
+		}),
+		c,
+	),
+);
 
 app.route("/v1", api);
 

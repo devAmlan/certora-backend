@@ -751,7 +751,7 @@ Permissions: members can view, create, edit and copy templates; owners and admin
 
 Flow: choose a certificate template and method → add recipients (manually, or upload and map a spreadsheet) → preview → issue.
 
-**Built so far (phase 1):** manual issuance end to end. Spreadsheet upload/mapping (`method: "spreadsheet"` returns `400` for now), scheduling (`scheduledAt`) and sending emails are not built yet. Issuing runs as a background job inside the API process (an `issuance_job` row); it moves to an SQS worker later without changing the API.
+**Built so far:** manual and spreadsheet issuance end to end. Scheduling (`scheduledAt`) and sending emails are not built yet. Issuing runs as a background job inside the API process (an `issuance_job` row); it moves to an SQS worker later without changing the API.
 
 ### `POST /v1/issuances`
 
@@ -811,49 +811,22 @@ Discards a draft. `204`. Errors: `409` (already issuing or completed).
 
 ### Spreadsheet
 
-#### `GET /v1/issuances/spreadsheet-template?certificateTemplateId={uuid}`
+The browser parses the file (CSV or XLSX; first non-blank row = headers) and sends the cells as JSON. The downloadable template (`Recipient Name,Recipient Email`) is built in the browser. Mapping then happens in the same column table as manual issuance: each column's attribute can be changed with `PATCH …/columns/{columnId}`.
 
-`200` → `text/csv` with one header row of the attribute columns the template's design needs.
+#### `POST /v1/issuances/{id}/import`
 
-#### `POST /v1/issuances/{id}/spreadsheet`
-
-`multipart/form-data`, field `file`. Types: CSV, XLSX. Max 10 MB, max 10,000 data rows.
-
-`200`:
+Replaces the draft's columns and rows. Body:
 
 ```json
 {
-	"sourceColumns": [
-		{
-			"index": 0,
-			"header": "Name",
-			"sampleValues": ["Ishaan Gupta", "Kavya Reddy"],
-			"suggestedAttribute": "[recipient.name]"
-		}
-	],
-	"rowCount": 120
+	"headers": ["Full Name", "E-mail", "Notes"],
+	"rows": [["Ishaan Gupta", "ishaan@example.com", "VIP"]]
 }
 ```
 
-Errors: `400` (unreadable, no header row, too large or disallowed type).
+Max 50 columns, 5,000 rows, 1,000 characters per cell; blank rows are dropped. Each header becomes a column mapped to the attribute it names (its label, placeholder or a common alias such as `Name`, `Full Name`, `Email`, `Expiry Date`), else skipped (`attribute: null`). Imported columns are not locked (`isRequired: false`); a required attribute no column maps to shows up as an error on every row until one does.
 
-#### `PUT /v1/issuances/{id}/column-mapping`
-
-Body:
-
-```json
-{
-	"mapping": [
-		{ "sourceIndex": 0, "attribute": "[recipient.name]" },
-		{ "sourceIndex": 1, "attribute": "[recipient.email]" },
-		{ "sourceIndex": 2, "attribute": null }
-	]
-}
-```
-
-`attribute: null` skips the column. Every required attribute must be mapped exactly once.
-
-`200` → Issuance with rows created from the file. Errors: `400`.
+`200` → Issuance. Errors: `400`, `404`, `409` (not a draft).
 
 ### Columns (manual table)
 
@@ -955,7 +928,7 @@ Errors: `400` (missing `Idempotency-Key`, or expiration not after the issue date
 
 "All Certificates", dashboard "Recent Certificates", recipient profile.
 
-**Built so far:** `GET /v1/certificates` (search; `certificateTemplateId`, `status`, `issueDateFrom/To`, `recipientId` filters, with `…Not` for template and status) and `GET /v1/certificates/{id}`. `expired` is derived (issued, past `expirationDate`). Engagement and email fields are `false` / `not_sent` until tracking and emails exist. The other endpoints in this section are not built yet.
+**Built so far:** `GET /v1/certificates` (search; `certificateTemplateId`, `status`, `issueDateFrom/To`, `recipientId` filters, with `…Not` for template and status) `GET /v1/certificates/{id}`, `DELETE /v1/certificates/{id}` and `POST /v1/certificates/bulk-delete` (owners and admins; archived certificates still count toward plan usage), and `GET /v1/certificates/{id}/download`. `expired` is derived (issued, past `expirationDate`). Engagement and email fields are `false` / `not_sent` until tracking and emails exist. The other endpoints in this section are not built yet.
 
 Query: list params (`search` matches recipient name, email and certificate `code`) plus:
 
@@ -1200,7 +1173,9 @@ Query: `metric` (`issued` \| `opened` \| `shared` \| `viewed`), `interval` (`day
 
 ## 13. Public (no authentication)
 
-Rate limited per IP. Certificates are addressed by their public `code`.
+Rate limited per IP (Redis fixed window; set `TRUST_PROXY=true` behind Nginx so the client IP comes from `X-Forwarded-For`). Certificates are addressed by their public `code` (case-insensitive).
+
+**Built so far:** `GET /v1/public/certificates/{code}`, `GET /v1/public/certificates/{code}/image` (150 dpi PNG for the page, `imageUrl`), and `GET /v1/public/certificates/{code}/download`. `revoked` isn't returned yet (deleted certificates are `404`). Events and email tracking are not built yet. Renders are cached in memory for 10 minutes.
 
 ### `GET /v1/public/certificates/{code}`
 
@@ -1217,7 +1192,8 @@ Verification page (target of the verification QR code and recipient link). Retur
 	"issueDate": "2026-11-28",
 	"expirationDate": "2027-11-28",
 	"status": "valid",
-	"imageUrl": "https://…/7K2QX9M4A1BZ0P3R.png"
+	"certificateTemplateDescription": null,
+	"imageUrl": "https://…/v1/public/certificates/7K2QX9M4A1BZ0P3R/image"
 }
 ```
 

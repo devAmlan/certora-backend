@@ -7,7 +7,7 @@ export const RESOURCE_ACTIONS = {
 	design: ["view", "viewPrivate", "create", "edit", "delete"],
 	certificateTemplate: ["view", "create", "edit", "delete"],
 	issuance: ["view", "create", "edit", "delete", "issue"],
-	certificate: ["view"],
+	certificate: ["view", "delete"],
 } as const;
 
 export type Resource = keyof typeof RESOURCE_ACTIONS;
@@ -22,14 +22,14 @@ export const PERMISSIONS: Record<WorkspaceRole, RolePermissions> = {
 		design: ["view", "viewPrivate", "create", "edit", "delete"],
 		certificateTemplate: ["view", "create", "edit", "delete"],
 		issuance: ["view", "create", "edit", "delete", "issue"],
-		certificate: ["view"],
+		certificate: ["view", "delete"],
 	},
 	admin: {
 		workspace: ["view", "edit"],
 		design: ["view", "viewPrivate", "create", "edit", "delete"],
 		certificateTemplate: ["view", "create", "edit", "delete"],
 		issuance: ["view", "create", "edit", "delete", "issue"],
-		certificate: ["view"],
+		certificate: ["view", "delete"],
 	},
 	member: {
 		workspace: ["view"],

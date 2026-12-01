@@ -11,6 +11,7 @@ import {
 	RECIPIENT_EMAIL,
 	RECIPIENT_NAME,
 } from "@/libs/issuance/attributes";
+import { matchHeaders } from "@/libs/issuance/spreadsheet";
 import {
 	isIsoDate,
 	todayIso,
@@ -27,7 +28,9 @@ import {
 import { findDocument } from "@/repositories/design";
 import {
 	addColumn as addColumnRow,
+	addColumns,
 	addRows as addRowsRow,
+	clearColumnsAndRows,
 	countRows,
 	create,
 	createJob,
@@ -159,12 +162,6 @@ export type CreateDraftInput = {
 
 /** Starts a draft for a template and one of its designs, with columns for the attributes it needs. */
 export async function createDraft(scope: Scope, input: CreateDraftInput): Promise<Issuance> {
-	if (input.method === "spreadsheet") {
-		throw new OpenStatusApiError({
-			code: "BAD_REQUEST",
-			message: "Spreadsheet issuance is coming soon; add recipients manually for now",
-		});
-	}
 	return db.transaction(async (tx) => {
 		const template = await findTemplate(input.certificateTemplateId, scope.workspaceId, tx);
 		if (!template) throw notFound("Certificate template not found");
@@ -196,6 +193,43 @@ export async function createDraft(scope: Scope, input: CreateDraftInput): Promis
 			})),
 			tx,
 		);
+	});
+}
+
+export type SpreadsheetImport = { headers: string[]; rows: string[][] };
+
+/**
+ * Replaces a draft's columns and rows with a parsed spreadsheet: one column per header, mapped
+ * to the attribute it names when one matches (see `matchHeaders`), else skipped. Imported columns
+ * stay remappable; required attributes no header matched show up as row errors until mapped.
+ */
+export async function importSpreadsheet(
+	id: string,
+	workspaceId: string,
+	data: SpreadsheetImport,
+): Promise<Issuance> {
+	return db.transaction(async (tx) => {
+		const issuance = await lockDraft(id, workspaceId, tx);
+		const attributes = issuanceAttributes(await designDocument(issuance, tx));
+		const mapped = matchHeaders(data.headers, attributes);
+		await clearColumnsAndRows(id, tx);
+		const columns = await addColumns(
+			id,
+			data.headers.map((header, i) => ({
+				title: header.trim() || `Column ${i + 1}`,
+				attribute: mapped[i] ?? null,
+				isRequired: false,
+			})),
+			tx,
+		);
+		const values = data.rows
+			.filter((cells) => cells.some((cell) => cell.trim() !== ""))
+			.map((cells) =>
+				Object.fromEntries(columns.map((column, i) => [column.id, (cells[i] ?? "").trim()])),
+			);
+		await addRowsRow(id, values, tx);
+		await revalidate(issuance, todayIso(), tx);
+		return issuance;
 	});
 }
 

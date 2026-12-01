@@ -14,6 +14,7 @@ import { registerPatchIssuanceColumn } from "./patch-column";
 import { registerPatchIssuanceRow } from "./patch-row";
 import { registerPostIssuance } from "./post";
 import { registerPostIssuanceColumn } from "./post-column";
+import { registerPostIssuanceImport } from "./post-import";
 import { registerPostIssuanceIssue } from "./post-issue";
 import { registerPostIssuanceRows } from "./post-rows";
 
@@ -31,6 +32,7 @@ registerPatchIssuanceColumn(issuancesApi);
 registerDeleteIssuanceColumn(issuancesApi);
 registerGetIssuanceRows(issuancesApi);
 registerPostIssuanceRows(issuancesApi);
+registerPostIssuanceImport(issuancesApi);
 registerPatchIssuanceRow(issuancesApi);
 registerDeleteIssuanceRow(issuancesApi);
 registerGetIssuancePreview(issuancesApi);

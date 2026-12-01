@@ -213,7 +213,9 @@ export async function findRows(rowIds: string[], tx: DBOrTX = db): Promise<Issua
 	return tx.select().from(issuanceRow).where(inArray(issuanceRow.id, rowIds));
 }
 
-/** Appends rows after the last position; returns them in order. */
+const INSERT_CHUNK = 1000;
+
+/** Appends rows after the last position, 1000 per insert; returns them in order. */
 export async function addRows(
 	issuanceId: string,
 	values: Record<string, string>[],
@@ -224,10 +226,37 @@ export async function addRows(
 		.from(issuanceRow)
 		.where(eq(issuanceRow.issuanceId, issuanceId));
 	const start = Number(last?.max ?? -1) + 1;
-	return tx
-		.insert(issuanceRow)
-		.values(values.map((v, i) => ({ issuanceId, values: v, position: start + i })))
+	const added: IssuanceRow[] = [];
+	for (let offset = 0; offset < values.length; offset += INSERT_CHUNK) {
+		const chunk = values.slice(offset, offset + INSERT_CHUNK);
+		added.push(
+			...(await tx
+				.insert(issuanceRow)
+				.values(chunk.map((v, i) => ({ issuanceId, values: v, position: start + offset + i })))
+				.returning()),
+		);
+	}
+	return added;
+}
+
+/** Removes every column and row of an issuance (before replacing them with an import). */
+export async function clearColumnsAndRows(issuanceId: string, tx: DBOrTX = db): Promise<void> {
+	await tx.delete(issuanceRow).where(eq(issuanceRow.issuanceId, issuanceId));
+	await tx.delete(issuanceColumn).where(eq(issuanceColumn.issuanceId, issuanceId));
+}
+
+/** Inserts columns at positions 0..n-1, in order. */
+export async function addColumns(
+	issuanceId: string,
+	columns: ColumnCreateData[],
+	tx: DBOrTX = db,
+): Promise<IssuanceColumn[]> {
+	if (columns.length === 0) return [];
+	const rows = await tx
+		.insert(issuanceColumn)
+		.values(columns.map((c, position) => ({ ...c, issuanceId, position })))
 		.returning();
+	return rows.sort((a, b) => a.position - b.position);
 }
 
 export async function updateRowValues(

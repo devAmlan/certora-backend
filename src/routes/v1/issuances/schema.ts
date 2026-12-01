@@ -259,3 +259,26 @@ export const JobResponseSchema = z
 export const BinaryResponseSchema = z
 	.string()
 	.openapi({ description: "Binary file", format: "binary" });
+
+const MAX_IMPORT_ROWS = 5000;
+const MAX_IMPORT_COLUMNS = 50;
+
+export const ImportSpreadsheetSchema = z
+	.object({
+		headers: z
+			.array(z.string().max(200))
+			.min(1)
+			.max(MAX_IMPORT_COLUMNS)
+			.openapi({
+				description: "The spreadsheet's header row, one entry per column",
+				example: ["Recipient Name", "Recipient Email"],
+			}),
+		rows: z
+			.array(z.array(z.string().max(MAX_CELL_LENGTH)).max(MAX_IMPORT_COLUMNS))
+			.max(MAX_IMPORT_ROWS)
+			.openapi({
+				description: `Data rows (cells in header order), at most ${MAX_IMPORT_ROWS}; blank rows are dropped`,
+				example: [["Ada Lovelace", "ada@example.com"]],
+			}),
+	})
+	.openapi("ImportIssuanceSpreadsheet");

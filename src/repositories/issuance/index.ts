@@ -11,7 +11,9 @@ export type {
 } from "./issuance";
 export {
 	addColumn,
+	addColumns,
 	addRows,
+	clearColumnsAndRows,
 	countRows,
 	create,
 	createJob,

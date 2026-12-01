@@ -147,3 +147,37 @@ export const CertificateQuerySchema = z.object({
 		.optional()
 		.openapi({ description: "Only this recipient", example: UUID_EXAMPLE }),
 });
+
+export const BulkDeleteCertificatesSchema = z
+	.object({
+		ids: z
+			.array(z.uuid())
+			.min(1)
+			.max(1000)
+			.openapi({ description: "Certificate ids, 1–1000", example: [UUID_EXAMPLE] }),
+	})
+	.openapi("BulkDeleteCertificates");
+
+export const BulkDeleteResponseSchema = z
+	.object({
+		deleted: z.number().int().openapi({
+			description: "Certificates archived (missing or already deleted ids are skipped)",
+			example: 10,
+		}),
+	})
+	.openapi("BulkDeleteCertificatesResult");
+
+export const DownloadQuerySchema = z.object({
+	format: z
+		.enum(["pdf", "png"])
+		.default("pdf")
+		.openapi({ description: "PDF (vector text) or PNG image", example: "pdf" }),
+	dpi: z
+		.enum(["150", "300"])
+		.default("300")
+		.openapi({ description: "PNG resolution; ignored for PDF", example: "300" }),
+});
+
+export const BinaryResponseSchema = z
+	.string()
+	.openapi({ description: "Binary file", format: "binary" });

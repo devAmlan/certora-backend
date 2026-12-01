@@ -255,3 +255,50 @@ export async function findById(
 		);
 	return row ? toWithRelations(row) : null;
 }
+
+/**
+ * An issued (or expired) certificate by its public code, in any workspace; `null` when unknown,
+ * archived, draft or scheduled. For the public verification page only.
+ */
+export async function findIssuedByCode(
+	code: string,
+	tx: DBOrTX = db,
+): Promise<CertificateWithRelations | null> {
+	const [row] = await tx
+		.select(withRelations)
+		.from(certificate)
+		.innerJoin(recipient, eq(recipient.id, certificate.recipientId))
+		.innerJoin(certificateTemplate, eq(certificateTemplate.id, certificate.certificateTemplateId))
+		.where(
+			and(
+				eq(certificate.code, code),
+				eq(certificate.isArchived, false),
+				inArray(certificate.status, ["issued", "expired"]),
+			),
+		);
+	return row ? toWithRelations(row) : null;
+}
+
+/**
+ * Archives (soft-deletes) the given certificates in the workspace; ids that are missing, already
+ * archived or in another workspace are ignored. Returns how many were archived.
+ */
+export async function archiveMany(
+	ids: readonly string[],
+	workspaceId: string,
+	tx: DBOrTX = db,
+): Promise<number> {
+	if (ids.length === 0) return 0;
+	const rows = await tx
+		.update(certificate)
+		.set({ isArchived: true, updatedAt: sql`NOW()` })
+		.where(
+			and(
+				inArray(certificate.id, [...ids]),
+				eq(certificate.workspaceId, workspaceId),
+				eq(certificate.isArchived, false),
+			),
+		)
+		.returning({ id: certificate.id });
+	return rows.length;
+}

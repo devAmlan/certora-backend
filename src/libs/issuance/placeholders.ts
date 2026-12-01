@@ -4,6 +4,13 @@ function publicAppUrl(): string {
 	return url.replace(/\/+$/, "");
 }
 
+/** The API's own public base URL (where better-auth and the API are served). */
+export function publicApiUrl(): string {
+	const url = process.env.BETTER_AUTH_URL;
+	if (!url) throw new Error("Missing required env var: BETTER_AUTH_URL");
+	return url.replace(/\/+$/, "");
+}
+
 /** The public page that verifies a certificate (also encoded in its QR code). */
 export function verificationUrl(code: string): string {
 	return `${publicAppUrl()}/verify/${code}`;
