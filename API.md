@@ -174,7 +174,7 @@ A design template. `document` is serializable JSON and is the single source the 
 | Field                       | Type                                                                                      | Notes                                                 |
 | --------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | `kind`                      | `badge` \| `certificate` \| `transcript` \| `training_record` \| `assessment` \| `letter` |                                                       |
-| `isPrivate`                 | boolean                                                                                   | Private designs are visible only to their creator.    |
+| `isPrivate`                 | boolean                                                                                   | Private designs are visible only to their creator and to workspace owners/admins (`design: viewPrivate`). Private designs can't be attached to certificate templates. |
 | `document.schemaVersion`    | integer                                                                                   | Server migrates older versions on read.               |
 | `document.page.size`        | `a4` \| `letter`                                                                          |                                                       |
 | `document.page.orientation` | `landscape` \| `portrait`                                                                 |                                                       |
@@ -502,7 +502,7 @@ Query: list params plus filters:
 
 Sort fields: `createdAt`, `name`.
 
-`200` → paginated list of Design **without** `document`.
+`200` → paginated list of Design **without** `document`, plus `page` (`{ "size", "orientation" }`, copied from `document.page`) so lists can show the format.
 
 ### `POST /v1/designs`
 
@@ -562,7 +562,7 @@ Body:
 
 ### Gallery templates (Templates panel, "Choose design" dialog)
 
-Gallery content is global (not workspace-scoped).
+Gallery content is global (not workspace-scoped). Requires a signed-in user; no workspace permission is checked.
 
 #### `GET /v1/gallery/categories`
 
@@ -571,13 +571,25 @@ Gallery content is global (not workspace-scoped).
 
 #### `GET /v1/gallery/templates`
 
-Query: `category`, `orientation` (`landscape` \| `portrait`), list params.
+Query: `category`, `orientation` (`landscape` \| `portrait`), `limit` (1–100, default 100), `offset`. Ordered by the gallery's display order.
 
-`200` → paginated list of `{ "id", "name", "category", "orientation", "thumbnailUrl" }`.
+`200` → paginated list of `{ "id", "name", "category", "orientation", "document" }`. Documents are included (a few KB each) so clients render thumbnails live; there is no `thumbnailUrl`. Cached for 1 hour (`X-Cache-Status`).
 
 #### `GET /v1/gallery/templates/{id}`
 
-`200` → `{ "id", "name", "category", "orientation", "document" }`.
+`200` → `{ "id", "name", "category", "orientation", "document" }`. Errors: `404`.
+
+Gallery content is managed by the `seed:gallery` script (templates in `src/drizzle/seed/gallery`), not through the API.
+
+#### Built-in assets
+
+Image elements in gallery templates (and designs started from them) use `assetId: "builtin:<name>"`. Clients resolve the URL themselves as `<assets base URL>/builtin/<name>.svg`; documents never contain image data. The files live in the private assets bucket (uploaded by `seed:gallery`) and are served by:
+
+#### `GET /v1/public/assets/builtin/{file}`
+
+Public (no session). `file` is `<name>.svg` (kebab-case). Reads the object from the private bucket with the server's credentials, caches it in Redis for 1 hour, and returns `200 image/svg+xml` with `Cache-Control: public, max-age=86400`, `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox` and `X-Content-Type-Options: nosniff`. Errors: `400` (invalid name), `404`.
+
+The assets base URL (`ASSETS_CDN_URL` / `VITE_ASSETS_URL`) is `<API URL>/v1/public/assets` until a CDN such as CloudFront is put in front of the bucket.
 
 ### Uploads (Uploads panel)
 
@@ -697,13 +709,13 @@ Body:
 | Field                     | Type                          | Rules                                              |
 | ------------------------- | ----------------------------- | -------------------------------------------------- |
 | `name`                    | string                        | Required, 1–120 chars; unique within the workspace |
-| `designIds`               | uuid[]                        | At least one design                                |
+| `designIds`               | uuid[]                        | At least one design; none may be private           |
 | `type`, `level`, `format` | enums                         | Optional                                           |
 | `duration`                | `{ value: number ≥ 0, unit }` | Optional                                           |
 | `description`             | string                        | Optional, ≤ 2000 chars; plain text                 |
 | `skills`                  | string[]                      | Optional, each 1–50 chars, ≤ 30 items              |
 
-`201` → Certificate template. Errors: `400`, `404` (unknown design), `409` (name taken).
+`201` → Certificate template. Errors: `400`, `404` (unknown design), `409` (name taken, or a design is private: make it public first).
 
 ### `GET /v1/certificate-templates/{id}`
 
@@ -723,7 +735,7 @@ Body: `{ "name": string }` (optional). `201` → Certificate template.
 
 ### `PUT /v1/certificate-templates/{id}/designs`
 
-Attach/detach designs ("Attach design" dialog). Body: `{ "designIds": uuid[] }` (≥ 1). `200` → Certificate template.
+Attach/detach designs ("Attach design" dialog). Body: `{ "designIds": uuid[] }` (≥ 1). Private designs can't be attached (`409`: make it public first). `200` → Certificate template.
 
 ### `GET /v1/certificate-templates/options`
 

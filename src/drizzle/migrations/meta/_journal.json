@@ -15,6 +15,13 @@
       "when": 1796099944303,
       "tag": "0001_thick_patch",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796101552441,
+      "tag": "0002_fancy_demogoblin",
+      "breakpoints": true
     }
   ]
 }

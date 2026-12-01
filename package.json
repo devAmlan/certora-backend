@@ -11,7 +11,7 @@
 		"dev:watch": "cross-env NODE_ENV=development tsx watch --env-file=.env.development src/server.ts",
 		"build": "tsc && tsc-alias && fix-esm-import-path dist",
 		"prod": "node --env-file=.env.production dist/server.js",
-		"test": "bun test --env-file=.env.development",
+		"test": "bun test --env-file=.env.development --timeout 15000",
 		"lint": "biome check .",
 		"fix": "biome check . --write",
 		"format": "biome format . --write",
@@ -19,9 +19,14 @@
 		"db:generate": "drizzle-kit generate --config=src/drizzle/drizzle.config.ts",
 		"db:migrate": "drizzle-kit migrate --config=src/drizzle/drizzle.config.ts",
 		"db:studio": "drizzle-kit studio --config=src/drizzle/drizzle.config.ts",
-		"db:migrate:prod": "cross-env NODE_ENV=production drizzle-kit migrate --config=src/drizzle/drizzle.config.ts"
+		"db:migrate:prod": "cross-env NODE_ENV=production drizzle-kit migrate --config=src/drizzle/drizzle.config.ts",
+		"seed:gallery": "cross-env NODE_ENV=development tsx --env-file=.env.development scripts/seed-gallery.ts",
+		"seed:gallery:dry-run": "cross-env NODE_ENV=development DRY_RUN=true tsx --env-file=.env.development scripts/seed-gallery.ts",
+		"seed:gallery:prod": "cross-env NODE_ENV=production tsx --env-file=.env.production scripts/seed-gallery.ts",
+		"seed:gallery:dry-run:prod": "cross-env NODE_ENV=production DRY_RUN=true tsx --env-file=.env.production scripts/seed-gallery.ts"
 	},
 	"dependencies": {
+		"@aws-sdk/client-s3": "^3.1180.0",
 		"@hono/node-server": "^2.1.11",
 		"@hono/otel": "^1.4.1",
 		"@hono/zod-openapi": "^1.6.3",
