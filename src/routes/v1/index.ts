@@ -6,6 +6,7 @@ import { handleZodError } from "@/libs/errors/main-util";
 import type { HonoEnv } from "@/libs/types/hono-types";
 import { getAllowedOrigins } from "@/libs/utils/cors-origins";
 import { authApi } from "./auth";
+import { designsApi } from "./designs";
 import { workspaceApi } from "./workspace";
 import { workspacesApi } from "./workspaces";
 
@@ -26,6 +27,7 @@ api.on(["GET", "POST", "PUT", "DELETE"], "/api/auth/*", (c) => auth.handler(c.re
 api.route("/auth", authApi);
 api.route("/workspaces", workspacesApi);
 api.route("/workspace", workspaceApi);
+api.route("/designs", designsApi);
 
 // Docs must be registered after all routes.
 api.doc("/openapi", {
@@ -35,6 +37,10 @@ api.doc("/openapi", {
 	tags: [
 		{ name: "auth", description: "Sign up, sign in, sign out and the current user" },
 		{ name: "workspace", description: "Workspaces (tenants): list, switch and edit settings" },
+		{
+			name: "design",
+			description: "Design templates: the visual layout certificates are rendered from",
+		},
 	],
 });
 api.get("/docs", Scalar({ url: "/v1/openapi" }));

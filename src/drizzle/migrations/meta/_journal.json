@@ -8,6 +8,13 @@
       "when": 1796038341226,
       "tag": "0000_fixed_rick_jones",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796099944303,
+      "tag": "0001_thick_patch",
+      "breakpoints": true
     }
   ]
 }

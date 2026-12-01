@@ -2,6 +2,7 @@ import { relations } from "drizzle-orm";
 import { account } from "../_accounts/account";
 import { session } from "../_auth/session";
 import { user } from "../_users/user";
+import { design } from "../design/design";
 import { workspace } from "../workspace/workspace";
 import { workspaceMember } from "../workspace/workspace-member";
 
@@ -25,6 +26,12 @@ export const accountRelations = relations(account, ({ one }) => ({
 
 export const workspaceRelations = relations(workspace, ({ many }) => ({
 	members: many(workspaceMember),
+	designs: many(design),
+}));
+
+export const designRelations = relations(design, ({ one }) => ({
+	workspace: one(workspace, { fields: [design.workspaceId], references: [workspace.id] }),
+	createdBy: one(user, { fields: [design.createdById], references: [user.id] }),
 }));
 
 export const workspaceMemberRelations = relations(workspaceMember, ({ one }) => ({
