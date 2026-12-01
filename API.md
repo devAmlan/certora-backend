@@ -751,6 +751,8 @@ Permissions: members can view, create, edit and copy templates; owners and admin
 
 Flow: choose a certificate template and method → add recipients (manually, or upload and map a spreadsheet) → preview → issue.
 
+**Built so far (phase 1):** manual issuance end to end. Spreadsheet upload/mapping (`method: "spreadsheet"` returns `400` for now), scheduling (`scheduledAt`) and sending emails are not built yet. Issuing runs as a background job inside the API process (an `issuance_job` row); it moves to an SQS worker later without changing the API.
+
 ### `POST /v1/issuances`
 
 Starts a draft issuance.
@@ -793,7 +795,9 @@ Body:
 }
 ```
 
-`columns` starts with every `certificate`-scope attribute the design uses.
+`columns` starts with recipient name and email (required), plus every other attribute the design shows (`[certificate.expires_on]`, custom attributes; custom `certificate`-scope ones are required).
+
+The response also has `availableAttributes`: `[{ "placeholder", "label", "type", "isRequired" }]`, the attributes a column can be mapped to.
 
 `status`: `draft` \| `scheduled` \| `issuing` \| `completed` \| `failed`.
 
@@ -855,11 +859,11 @@ Body:
 
 #### `POST /v1/issuances/{id}/columns`
 
-Body: `{ "title": string, "attribute": string | null }`. `201` → Column.
+Body: `{ "title": string, "attribute": string | null }`. `201` → Column. Errors: `400` (unknown attribute), `409` (attribute already mapped to another column, or not a draft).
 
 #### `PATCH /v1/issuances/{id}/columns/{columnId}`
 
-Body: `{ "title"?: string, "attribute"?: string | null }`. `200` → Column.
+Body: `{ "title"?: string, "attribute"?: string | null }`. `200` → Column. Required columns can't be remapped (`409`). Remapping re-validates every row.
 
 #### `DELETE /v1/issuances/{id}/columns/{columnId}`
 
@@ -884,9 +888,11 @@ Query: list params; `validity` (`valid` \| `invalid`).
 
 `errors` here is row data (per-cell validation results shown in the table), not an API error.
 
+**`values` are keyed by column id** (not by attribute), so a cell keeps its value when its column is remapped or skipped. The server maps columns to attributes when validating and issuing.
+
 #### `POST /v1/issuances/{id}/rows`
 
-Body: `{ "rows": [{ "values": {} }] }` (1–500 rows per request). Each row is validated; invalid rows are stored with `errors`.
+Body: `{ "rows": [{ "values": {} }] }` (1–500 rows per request; values keyed by column id, each ≤ 1000 chars). Each row is validated; invalid rows are stored with `errors`. Rows can only change while the issuance is a draft (`409`).
 
 `201` → `{ "data": Row[] }`.
 
@@ -911,7 +917,7 @@ Validation per row:
 
 Query: `rowId` (optional; default first valid row), `format` (`png` \| `pdf`, default `png`).
 
-`200` → rendered certificate for that row. Errors: `404`, `409` (no valid rows).
+`200` → rendered certificate for that row (server-side, headless Chromium; same fonts, QR codes and artwork as the editor). The certificate code is a fixed sample until issuing. `Cache-Control: no-store`. Errors: `404`, `409` (no valid rows).
 
 ### Issue
 
@@ -928,10 +934,10 @@ Body:
 | `scheduledAt`    | timestamp \| null | Issue later instead of now (EventBridge Scheduler) |
 | `sendEmail`      | boolean           | Default `true`                                     |
 
-Only valid rows are issued; invalid rows are reported and skipped. Issuing runs in an SQS worker: it creates or reuses a Recipient per email, generates each certificate's UUID and 16-character `code`, and counts toward the workspace usage limit. The worker is idempotent per row.
+Only valid rows are issued; invalid rows are reported and skipped. Rows are re-validated against `issueDate` first. The design document is frozen at this point, so later design edits never change these certificates. Issuing runs as a background job: it creates or reuses a Recipient per email, generates each certificate's UUID and 16-character `code`, and counts toward the workspace usage limit (re-checked per batch under a per-workspace lock). The job is idempotent per row. Repeating the `Idempotency-Key` returns the original `202`; a different key after issuing returns `409`. `sendEmail` is stored but no emails are sent yet.
 
 `202` → `{ "jobId": "<uuid>", "status": "queued", "issuableRowCount": 118, "skippedRowCount": 2 }`.
-Errors: `409` (not a draft, or no valid rows), `422` (`UNPROCESSABLE_ENTITY`: would exceed the plan's certificate usage).
+Errors: `400` (missing `Idempotency-Key`, or expiration not after the issue date), `409` (not a draft, or no valid rows), `422` (`UNPROCESSABLE_ENTITY`: would exceed the plan's certificate usage).
 
 #### `GET /v1/issuances/{id}/job`
 
@@ -948,6 +954,8 @@ Errors: `409` (not a draft, or no valid rows), `422` (`UNPROCESSABLE_ENTITY`: wo
 ### `GET /v1/certificates`
 
 "All Certificates", dashboard "Recent Certificates", recipient profile.
+
+**Built so far:** `GET /v1/certificates` (search; `certificateTemplateId`, `status`, `issueDateFrom/To`, `recipientId` filters, with `…Not` for template and status) and `GET /v1/certificates/{id}`. `expired` is derived (issued, past `expirationDate`). Engagement and email fields are `false` / `not_sent` until tracking and emails exist. The other endpoints in this section are not built yet.
 
 Query: list params (`search` matches recipient name, email and certificate `code`) plus:
 

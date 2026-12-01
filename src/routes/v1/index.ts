@@ -7,8 +7,10 @@ import type { HonoEnv } from "@/libs/types/hono-types";
 import { getAllowedOrigins } from "@/libs/utils/cors-origins";
 import { authApi } from "./auth";
 import { certificateTemplatesApi } from "./certificate-templates";
+import { certificatesApi } from "./certificates";
 import { designsApi } from "./designs";
 import { galleryApi } from "./gallery";
+import { issuancesApi } from "./issuances";
 import { publicApi } from "./public";
 import { workspaceApi } from "./workspace";
 import { workspacesApi } from "./workspaces";
@@ -33,6 +35,8 @@ api.route("/workspace", workspaceApi);
 api.route("/designs", designsApi);
 api.route("/certificate-templates", certificateTemplatesApi);
 api.route("/gallery", galleryApi);
+api.route("/issuances", issuancesApi);
+api.route("/certificates", certificatesApi);
 api.route("/public", publicApi);
 
 // Docs must be registered after all routes.

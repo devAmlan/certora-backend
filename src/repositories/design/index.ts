@@ -18,5 +18,6 @@ export {
 	findAll,
 	findAttachable,
 	findById,
+	findDocument,
 	updateIfExists,
 } from "./design";

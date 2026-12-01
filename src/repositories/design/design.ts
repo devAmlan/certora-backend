@@ -229,3 +229,16 @@ export async function countForWorkspace(workspaceId: string, tx: DBOrTX = db): P
 		.where(and(eq(design.workspaceId, workspaceId), eq(design.isArchived, false)));
 	return Number(row?.total ?? 0);
 }
+
+/** A design's document by id within the workspace (archived included: issued certificates keep theirs). */
+export async function findDocument(
+	id: string,
+	workspaceId: string,
+	tx: DBOrTX = db,
+): Promise<unknown | null> {
+	const [row] = await tx
+		.select({ document: design.document })
+		.from(design)
+		.where(and(eq(design.id, id), eq(design.workspaceId, workspaceId)));
+	return row?.document ?? null;
+}

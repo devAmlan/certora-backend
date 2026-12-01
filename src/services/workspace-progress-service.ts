@@ -1,4 +1,5 @@
 import { PLAN_CERTIFICATE_LIMITS } from "@/constants/plans";
+import { countIssuedSince as countCertificatesIssuedSince } from "@/repositories/certificate";
 import { countForWorkspace as countCertificateTemplates } from "@/repositories/certificate-template";
 import { countForWorkspace as countDesigns } from "@/repositories/design";
 import type { WorkspacePlan } from "@/repositories/workspace";
@@ -18,12 +19,9 @@ export type OnboardingProgress = {
 	steps: { id: OnboardingStepId; label: string; isDone: boolean }[];
 };
 
-/*
- * The tables these read from (certificates §9) are not
- * built yet, so the counts below are 0 until each resource lands; swap in its repository count then.
- */
-async function countCertificatesIssuedSince(_workspaceId: string, _since: Date): Promise<number> {
-	return 0;
+/** Start of the current usage period: Jan 1 of this year (UTC). */
+export function usagePeriodStart(now = new Date()): Date {
+	return new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
 }
 
 const ONBOARDING_STEPS: {
