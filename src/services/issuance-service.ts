@@ -3,6 +3,7 @@ import { PLAN_CERTIFICATE_LIMITS } from "@/constants/plans";
 import { db } from "@/drizzle/db";
 import { redisCache } from "@/libs/cache";
 import { OpenStatusApiError } from "@/libs/errors/main-util";
+import { publishWorkspaceEvent } from "@/libs/events";
 import {
 	EXPIRES_ON,
 	type IssuanceAttribute,
@@ -18,9 +19,10 @@ import {
 	validateRow,
 	withDuplicateEmailErrors,
 } from "@/libs/issuance/validation";
+import type { WorkspaceRole } from "@/libs/rbac/roles";
 import type { DBOrTX } from "@/libs/types/db-types";
 import { isUniqueViolation } from "@/libs/utils/db-errors";
-import { countIssuedSince, insertIssued } from "@/repositories/certificate";
+import { countUsedSince, insertIssued } from "@/repositories/certificate";
 import {
 	findDesignsForTemplates,
 	findById as findTemplate,
@@ -61,6 +63,7 @@ import { usagePeriodStart } from "@/services/workspace-progress-service";
 const LOG = "[issuance]";
 const BATCH_SIZE = 100;
 const CERTIFICATE_LIST_CACHE = "GET:/v1/certificates*";
+const DASHBOARD_CACHE = "GET:/v1/dashboard*";
 
 export type Scope = { workspaceId: string; userId: string };
 
@@ -145,7 +148,10 @@ async function revalidate(issuance: Issuance, issueDate: string, tx: DBOrTX): Pr
 
 async function invalidateCertificateCaches(): Promise<void> {
 	try {
-		await redisCache.deletePattern(CERTIFICATE_LIST_CACHE);
+		await Promise.all([
+			redisCache.deletePattern(CERTIFICATE_LIST_CACHE),
+			redisCache.deletePattern(DASHBOARD_CACHE),
+		]);
 	} catch (err) {
 		console.error(`❌ ${LOG} cache invalidation failed:`, err instanceof Error ? err.message : err);
 	}
@@ -400,6 +406,8 @@ export type IssueResult = {
 	status: "queued";
 	issuableRowCount: number;
 	skippedRowCount: number;
+	/** the certificates wait for an owner's approval instead of being issued */
+	requiresApproval: boolean;
 };
 
 /** The answer for an issuance that is already issuing/issued under `key`. */
@@ -411,6 +419,7 @@ async function existingResult(issuance: Issuance): Promise<IssueResult> {
 		status: "queued",
 		issuableRowCount: job.total,
 		skippedRowCount: counts.total - job.total,
+		requiresApproval: issuance.requiresApproval,
 	};
 }
 
@@ -418,13 +427,16 @@ async function existingResult(issuance: Issuance): Promise<IssueResult> {
  * Issues a draft's valid rows in the background. Idempotent per `Idempotency-Key`: repeating the
  * key returns the original result. Refuses (422) when the plan's yearly certificate limit would be
  * exceeded. Freezes the design document so later design edits never change these certificates.
+ * When the caller isn't an owner, the certificates wait for an owner's approval instead.
  */
 export async function issue(
 	id: string,
 	workspaceId: string,
 	key: string,
 	options: IssueOptions,
+	issuerRole: WorkspaceRole,
 ): Promise<IssueResult> {
+	const requiresApproval = issuerRole !== "owner";
 	const issueDate = options.issueDate ?? todayIso();
 	if (options.expirationDate && options.expirationDate <= issueDate) {
 		throw new OpenStatusApiError({
@@ -449,11 +461,11 @@ export async function issue(
 			const workspace = await findWorkspace(workspaceId, tx);
 			const limit = workspace ? PLAN_CERTIFICATE_LIMITS[workspace.plan] : null;
 			if (limit !== null) {
-				const used = await countIssuedSince(workspaceId, usagePeriodStart(), tx);
+				const used = await countUsedSince(workspaceId, usagePeriodStart(), tx);
 				if (used + counts.valid > limit) {
 					throw new OpenStatusApiError({
 						code: "UNPROCESSABLE_ENTITY",
-						message: `This would issue ${counts.valid} certificate(s), but your plan has ${Math.max(0, limit - used)} left this year.`,
+						message: `This would add ${counts.valid} certificate(s), but your plan has ${Math.max(0, limit - used)} left this year.`,
 					});
 				}
 			}
@@ -467,6 +479,7 @@ export async function issue(
 					sendEmail: options.sendEmail ?? true,
 					issueIdempotencyKey: key,
 					designSnapshot: await designDocument(issuance, tx),
+					requiresApproval,
 				},
 				tx,
 			);
@@ -476,6 +489,7 @@ export async function issue(
 				status: "queued" as const,
 				issuableRowCount: counts.valid,
 				skippedRowCount: counts.total - counts.valid,
+				requiresApproval,
 			};
 		});
 	} catch (err) {
@@ -556,7 +570,7 @@ export async function runIssuanceJob(jobId: string): Promise<void> {
 						)})`,
 					);
 					const fresh = batch.length - done.rows.length;
-					const used = await countIssuedSince(issuance.workspaceId, usagePeriodStart(), tx);
+					const used = await countUsedSince(issuance.workspaceId, usagePeriodStart(), tx);
 					if (used + fresh > limit)
 						throw new Error("The plan's certificate limit for this year was reached");
 				}
@@ -582,24 +596,52 @@ export async function runIssuanceJob(jobId: string): Promise<void> {
 							expirationDate: f.expirationDate,
 						};
 					}),
+					issuance.requiresApproval,
 					tx,
 				);
 			});
 			processed += batch.length;
 			await updateJob(jobId, { processed });
+			// open apps refetch on these events, so drop cached lists first
+			await invalidateCertificateCaches();
+			await publishWorkspaceEvent(issuance.workspaceId, {
+				type: "certificates.changed",
+				reason: issuance.requiresApproval ? "submitted_for_approval" : "issued",
+				count: batch.length,
+				actorId: issuance.createdById,
+				issuanceId: issuance.id,
+			});
+			await publishProgress(issuance, "running", processed, job.total);
 		}
 
 		await updateJob(jobId, { status: "succeeded", processed, finishedAt: new Date() });
 		await update(issuance.id, { status: "completed" });
 		console.log(`✅ ${LOG} job ${jobId}: issued ${processed} certificate(s)`);
+		await publishProgress(issuance, "succeeded", processed, job.total);
 	} catch (err) {
 		const message = err instanceof Error ? err.message : "Issuing failed";
 		console.error(`❌ ${LOG} job ${jobId} failed:`, message);
 		await updateJob(jobId, { status: "failed", errors: [message], finishedAt: new Date() });
 		await update(issuance.id, { status: "failed" });
+		await publishProgress(issuance, "failed", (await findJob(jobId))?.processed ?? 0, job.total);
 	} finally {
 		await invalidateCertificateCaches();
 	}
+}
+
+function publishProgress(
+	issuance: Issuance,
+	status: "running" | "succeeded" | "failed",
+	processed: number,
+	total: number,
+): Promise<void> {
+	return publishWorkspaceEvent(issuance.workspaceId, {
+		type: "issuance.progress",
+		issuanceId: issuance.id,
+		status,
+		processed,
+		total,
+	});
 }
 
 /** Restarts jobs a previous process left queued or running. */

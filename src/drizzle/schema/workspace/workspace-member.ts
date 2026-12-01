@@ -3,7 +3,8 @@ import { index, pgEnum, pgTable, primaryKey, timestamp, uuid } from "drizzle-orm
 import { user } from "../_users/user";
 import { workspace } from "./workspace";
 
-export const workspaceRole = pgEnum("workspace_role", ["owner", "admin", "member"]);
+/** `designer`: view-only for now; its responsibilities are defined later */
+export const workspaceRole = pgEnum("workspace_role", ["owner", "admin", "member", "designer"]);
 
 export const workspaceMember = pgTable(
 	"workspace_member",

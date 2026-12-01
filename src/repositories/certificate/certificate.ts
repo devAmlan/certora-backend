@@ -114,7 +114,15 @@ export function effectiveStatus(
  * re-running a batch is safe). Rows skipped only because of a code collision get a new code and
  * are retried. Returns how many certificates the given rows now have.
  */
-export async function insertIssued(rows: CertificateInsert[], tx: DBOrTX = db): Promise<number> {
+/**
+ * Inserts certificates for issuance rows, skipping rows that already have one. With
+ * `requiresApproval` they wait for an owner (`pending_approval`) instead of being issued.
+ */
+export async function insertIssued(
+	rows: CertificateInsert[],
+	requiresApproval: boolean,
+	tx: DBOrTX = db,
+): Promise<number> {
 	let pending = rows;
 	for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS && pending.length > 0; attempt++) {
 		await tx
@@ -123,8 +131,8 @@ export async function insertIssued(rows: CertificateInsert[], tx: DBOrTX = db): 
 				pending.map((row) => ({
 					...row,
 					code: generateCode(),
-					status: "issued" as const,
-					issuedAt: sql`NOW()`,
+					status: requiresApproval ? ("pending_approval" as const) : ("issued" as const),
+					issuedAt: requiresApproval ? null : sql`NOW()`,
 				})),
 			)
 			.onConflictDoNothing();
@@ -145,8 +153,12 @@ export async function insertIssued(rows: CertificateInsert[], tx: DBOrTX = db): 
 	return rows.length;
 }
 
-/** Certificates issued in the workspace since `since` (archived ones still count toward usage). */
-export async function countIssuedSince(
+/**
+ * Certificates that count toward the plan's usage: every certificate created in the workspace since
+ * `since`, whatever its status. Pending, rejected and deleted (archived) ones all count, so a
+ * certificate counts once, when it is submitted.
+ */
+export async function countUsedSince(
 	workspaceId: string,
 	since: Date,
 	tx: DBOrTX = db,
@@ -154,7 +166,7 @@ export async function countIssuedSince(
 	const [row] = await tx
 		.select({ total: sql<number>`COUNT(*)::int` })
 		.from(certificate)
-		.where(and(eq(certificate.workspaceId, workspaceId), gte(certificate.issuedAt, since)));
+		.where(and(eq(certificate.workspaceId, workspaceId), gte(certificate.createdAt, since)));
 	return Number(row?.total ?? 0);
 }
 
@@ -256,6 +268,29 @@ export async function findById(
 	return row ? toWithRelations(row) : null;
 }
 
+/** Non-archived certificates in the workspace among `ids`, newest first; unknown ids are skipped. */
+export async function findByIds(
+	ids: readonly string[],
+	workspaceId: string,
+	tx: DBOrTX = db,
+): Promise<CertificateWithRelations[]> {
+	if (ids.length === 0) return [];
+	const rows = await tx
+		.select(withRelations)
+		.from(certificate)
+		.innerJoin(recipient, eq(recipient.id, certificate.recipientId))
+		.innerJoin(certificateTemplate, eq(certificateTemplate.id, certificate.certificateTemplateId))
+		.where(
+			and(
+				inArray(certificate.id, [...ids]),
+				eq(certificate.workspaceId, workspaceId),
+				eq(certificate.isArchived, false),
+			),
+		)
+		.orderBy(desc(certificate.createdAt), desc(certificate.id));
+	return rows.map(toWithRelations);
+}
+
 /**
  * An issued (or expired) certificate by its public code, in any workspace; `null` when unknown,
  * archived, draft or scheduled. For the public verification page only.
@@ -277,6 +312,53 @@ export async function findIssuedByCode(
 			),
 		);
 	return row ? toWithRelations(row) : null;
+}
+
+export type ReviewAction = "approve" | "reject" | "submit";
+
+/** Which status each review action moves certificates from and to. */
+const REVIEW_TRANSITIONS: Record<ReviewAction, { from: CertificateStatus; to: CertificateStatus }> =
+	{
+		approve: { from: "pending_approval", to: "issued" },
+		reject: { from: "pending_approval", to: "rejected" },
+		submit: { from: "rejected", to: "pending_approval" },
+	};
+
+/**
+ * Moves certificates through approval: approve (pending → issued, stamps `issuedAt`), reject
+ * (pending → rejected, with an optional reason) or submit (rejected → pending again). Only
+ * certificates in the right status, in the workspace and not deleted change; returns their ids.
+ */
+export async function reviewMany(
+	ids: readonly string[],
+	workspaceId: string,
+	action: ReviewAction,
+	review: { userId: string; reason?: string | null },
+	tx: DBOrTX = db,
+): Promise<string[]> {
+	if (ids.length === 0) return [];
+	const { from, to } = REVIEW_TRANSITIONS[action];
+	const rows = await tx
+		.update(certificate)
+		.set({
+			status: to,
+			updatedAt: sql`NOW()`,
+			...(action === "submit"
+				? { rejectionReason: null }
+				: { reviewedById: review.userId, reviewedAt: sql`NOW()` }),
+			...(action === "approve" ? { issuedAt: sql`NOW()`, rejectionReason: null } : {}),
+			...(action === "reject" ? { rejectionReason: review.reason ?? null } : {}),
+		})
+		.where(
+			and(
+				inArray(certificate.id, [...ids]),
+				eq(certificate.workspaceId, workspaceId),
+				eq(certificate.isArchived, false),
+				eq(certificate.status, from),
+			),
+		)
+		.returning({ id: certificate.id });
+	return rows.map((row) => row.id);
 }
 
 /**

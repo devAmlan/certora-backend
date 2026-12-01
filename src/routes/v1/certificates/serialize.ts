@@ -22,6 +22,10 @@ export function toCertificateResponse(
 		issueDate: row.issueDate,
 		expirationDate: row.expirationDate,
 		scheduledAt: null,
+		review: {
+			reviewedAt: row.reviewedAt?.toISOString() ?? null,
+			rejectionReason: row.rejectionReason,
+		},
 		verificationUrl: verificationUrl(row.code),
 		createdAt: row.createdAt.toISOString(),
 		updatedAt: row.updatedAt.toISOString(),

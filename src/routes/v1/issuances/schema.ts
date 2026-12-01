@@ -48,6 +48,10 @@ export const IssuanceResponseSchema = z
 		availableAttributes: IssuanceAttributeSchema.array().openapi({
 			description: "Attributes a column can be mapped to",
 		}),
+		requiresApproval: z.boolean().openapi({
+			description: "Its certificates wait for an owner's approval (issued by an admin or member)",
+			example: false,
+		}),
 		rowCount: z.number().int().openapi({ description: "Recipients added", example: 3 }),
 		validRowCount: z
 			.number()
@@ -239,6 +243,10 @@ export const IssueResponseSchema = z
 			.int()
 			.openapi({ description: "Certificates being issued", example: 118 }),
 		skippedRowCount: z.number().int().openapi({ description: "Invalid rows skipped", example: 2 }),
+		requiresApproval: z.boolean().openapi({
+			description: "Issued by a non-owner: the certificates wait for an owner's approval",
+			example: false,
+		}),
 	})
 	.openapi("IssueResult");
 

@@ -1,3 +1,5 @@
+export type { WorkspaceMember } from "./members";
+export { findMember, listMembers, removeMember, updateMemberRole } from "./members";
 export type {
 	WorkspaceCreateData,
 	WorkspaceMemberCreateData,

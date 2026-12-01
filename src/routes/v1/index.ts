@@ -8,7 +8,9 @@ import { getAllowedOrigins } from "@/libs/utils/cors-origins";
 import { authApi } from "./auth";
 import { certificateTemplatesApi } from "./certificate-templates";
 import { certificatesApi } from "./certificates";
+import { dashboardApi } from "./dashboard";
 import { designsApi } from "./designs";
+import { eventsApi } from "./events";
 import { galleryApi } from "./gallery";
 import { issuancesApi } from "./issuances";
 import { publicApi } from "./public";
@@ -38,6 +40,8 @@ api.route("/gallery", galleryApi);
 api.route("/issuances", issuancesApi);
 api.route("/certificates", certificatesApi);
 api.route("/public", publicApi);
+api.route("/events", eventsApi);
+api.route("/dashboard", dashboardApi);
 
 // Docs must be registered after all routes.
 api.doc("/openapi", {
@@ -46,6 +50,8 @@ api.doc("/openapi", {
 	servers: [{ url: "/v1" }],
 	tags: [
 		{ name: "auth", description: "Sign up, sign in, sign out and the current user" },
+		{ name: "events", description: "Live workspace updates over Server-Sent Events" },
+		{ name: "dashboard", description: "Issuing overview: issued and downloaded certificates" },
 		{ name: "workspace", description: "Workspaces (tenants): list, switch and edit settings" },
 		{
 			name: "design",

@@ -1,5 +1,5 @@
 import { PLAN_CERTIFICATE_LIMITS } from "@/constants/plans";
-import { countIssuedSince as countCertificatesIssuedSince } from "@/repositories/certificate";
+import { countUsedSince as countCertificatesIssuedSince } from "@/repositories/certificate";
 import { countForWorkspace as countCertificateTemplates } from "@/repositories/certificate-template";
 import { countForWorkspace as countDesigns } from "@/repositories/design";
 import type { WorkspacePlan } from "@/repositories/workspace";

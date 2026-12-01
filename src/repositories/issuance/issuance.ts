@@ -33,6 +33,7 @@ export type IssuanceUpdateData = Partial<
 		| "sendEmail"
 		| "issueIdempotencyKey"
 		| "designSnapshot"
+		| "requiresApproval"
 	>
 >;
 

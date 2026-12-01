@@ -1,5 +1,6 @@
 import { createRoute } from "@hono/zod-openapi";
 import { openApiErrorResponses } from "@/libs/errors/errorResponses";
+import { publishWorkspaceEvent } from "@/libs/events";
 import { requirePermission } from "@/middlewares/rbac";
 import { archiveMany } from "@/repositories/certificate";
 import { invalidateCertificateCache } from "./cache";
@@ -34,6 +35,14 @@ export const registerPostBulkDeleteCertificates = (api: typeof certificatesApi) 
 	api.openapi(route, async (c) => {
 		const ids = [...new Set(c.req.valid("json").ids)];
 		const deleted = await archiveMany(ids, c.get("workspace").id);
-		if (deleted > 0) await invalidateCertificateCache();
+		if (deleted > 0) {
+			await invalidateCertificateCache();
+			await publishWorkspaceEvent(c.get("workspace").id, {
+				type: "certificates.changed",
+				reason: "deleted",
+				count: deleted,
+				actorId: c.get("user").id,
+			});
+		}
 		return c.json({ deleted }, 200);
 	});

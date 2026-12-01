@@ -17,6 +17,7 @@ export async function toIssuanceResponse(
 		designId: issuance.designId,
 		method: issuance.method,
 		status: issuance.status,
+		requiresApproval: issuance.requiresApproval,
 		columns: columns.map(({ id, title, attribute, isRequired }) => ({
 			id,
 			title,

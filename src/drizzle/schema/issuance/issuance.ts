@@ -52,6 +52,8 @@ export const issuance = pgTable(
 		issueDate: date("issue_date"),
 		expirationDate: date("expiration_date"),
 		sendEmail: boolean("send_email").default(true).notNull(),
+		/** set when issued by a non-owner: its certificates wait for an owner's approval */
+		requiresApproval: boolean("requires_approval").default(false).notNull(),
 		/** the `Idempotency-Key` that issued this batch; repeating it returns the same job */
 		issueIdempotencyKey: text("issue_idempotency_key").unique(),
 		/** the design document frozen at issue time: later design edits never change issued certificates */

@@ -12,7 +12,7 @@ export const WorkspaceSchema = z
 			.enum(["free", "pro", "business"])
 			.openapi({ description: "Subscription plan", example: "free" }),
 		role: z
-			.enum(["owner", "admin", "member"])
+			.enum(["owner", "admin", "member", "designer"])
 			.openapi({ description: "Caller's role in this workspace", example: "owner" }),
 		supportEmail: z
 			.email()
@@ -90,3 +90,75 @@ export const OnboardingResponseSchema = z
 		steps: OnboardingStepSchema.array().openapi({ description: "Steps in display order" }),
 	})
 	.openapi("Onboarding");
+
+const MemberRoleSchema = z
+	.enum(["owner", "admin", "member", "designer"])
+	.openapi({ description: "Role in this workspace", example: "admin" });
+
+const TeammateRoleSchema = z
+	.enum(["admin", "member", "designer"])
+	.openapi({ description: "admin, member or designer (there is one owner)", example: "admin" });
+
+export const MemberSchema = z
+	.object({
+		userId: z
+			.uuid()
+			.openapi({ description: "User id", example: "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9" }),
+		name: z.string().openapi({ description: "Name", example: "Kavya Reddy" }),
+		email: z.string().openapi({ description: "Sign-in email", example: "kavya@example.com" }),
+		role: MemberRoleSchema,
+		joinedAt: z.iso
+			.datetime()
+			.openapi({ description: "Joined (UTC)", example: "2026-12-01T10:00:00.000Z" }),
+	})
+	.openapi("WorkspaceMember");
+
+export const MemberListResponseSchema = z
+	.object({
+		data: MemberSchema.array().openapi({ description: "Owners first, then by join date" }),
+	})
+	.openapi("WorkspaceMemberList");
+
+export const AddMemberSchema = z
+	.object({
+		name: z
+			.string()
+			.trim()
+			.min(1)
+			.max(100)
+			.openapi({ description: "Teammate's name", example: "Kavya Reddy" }),
+		email: z
+			.email()
+			.max(254)
+			.openapi({ description: "Their sign-in email", example: "kavya@example.com" }),
+		password: z.string().min(8).max(128).openapi({
+			description:
+				"Password they sign in with (8–128 characters). Ignored if the email already has an account.",
+			example: "a-long-temporary-password",
+		}),
+		role: TeammateRoleSchema,
+	})
+	.openapi("AddWorkspaceMember");
+
+export const AddMemberResponseSchema = z
+	.object({
+		member: MemberSchema,
+		accountCreated: z.boolean().openapi({
+			description:
+				"false: the email already had an account, which was added (its password is unchanged)",
+			example: true,
+		}),
+	})
+	.openapi("AddWorkspaceMemberResult");
+
+export const PatchMemberSchema = z
+	.object({ role: TeammateRoleSchema })
+	.openapi("PatchWorkspaceMember");
+
+export const MemberIdParamSchema = z.object({
+	userId: z.uuid().openapi({
+		description: "Member's user id",
+		example: "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+		param: { name: "userId", in: "path" },
+	}),
+});

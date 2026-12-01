@@ -1,6 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 import { openApiErrorResponses } from "@/libs/errors/errorResponses";
 import { OpenStatusApiError } from "@/libs/errors/main-util";
+import { publishWorkspaceEvent } from "@/libs/events";
 import { requirePermission } from "@/middlewares/rbac";
 import { archiveMany } from "@/repositories/certificate";
 import { invalidateCertificateCache } from "./cache";
@@ -29,5 +30,11 @@ export const registerDeleteCertificate = (api: typeof certificatesApi) =>
 			throw new OpenStatusApiError({ code: "NOT_FOUND", message: "Certificate not found" });
 		}
 		await invalidateCertificateCache();
+		await publishWorkspaceEvent(c.get("workspace").id, {
+			type: "certificates.changed",
+			reason: "deleted",
+			count: 1,
+			actorId: c.get("user").id,
+		});
 		return c.body(null, 204);
 	});

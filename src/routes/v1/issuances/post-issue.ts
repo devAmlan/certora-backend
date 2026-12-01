@@ -42,6 +42,7 @@ export const registerPostIssuanceIssue = (api: typeof issuancesApi) =>
 			c.get("workspace").id,
 			c.req.valid("header")["idempotency-key"],
 			c.req.valid("json"),
+			c.get("workspace").role,
 		);
 		return c.json(result, 202);
 	});

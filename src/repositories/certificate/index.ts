@@ -5,14 +5,17 @@ export type {
 	CertificateSort,
 	CertificateStatus,
 	CertificateWithRelations,
+	ReviewAction,
 } from "./certificate";
 export {
 	archiveMany,
-	countIssuedSince,
+	countUsedSince,
 	effectiveStatus,
 	findAll,
 	findById,
+	findByIds,
 	findIssuedByCode,
 	generateCode,
 	insertIssued,
+	reviewMany,
 } from "./certificate";

@@ -358,6 +358,10 @@ Errors: `400`, `401` (wrong email or password; same message for both).
 
 Ends the session and clears the cookie. Succeeds even when not signed in. `204`.
 
+### `POST /v1/auth/change-password`
+
+Body: `{ "currentPassword", "newPassword" (8–128) }`. Signs out the user's other sessions. `204`. Errors: `400` (wrong current password).
+
 ### `GET /v1/auth/me`
 
 Current user, their workspaces and the session's active workspace (used on app load).
@@ -432,37 +436,63 @@ Sidebar usage meter.
 
 ---
 
+### Team members
+
+No invitation emails: an owner creates the teammate's account and shares the sign-in details. Accounts created this way get no personal workspace, so they sign in straight into this one. Roles: one `owner`, plus `admin` / `member` (see RBAC).
+
+#### `GET /v1/workspace/members`
+
+Everyone in the active workspace (all roles). `200` → `{ "data": [{ "userId", "name", "email", "role", "joinedAt" }] }`, owners first.
+
+#### `POST /v1/workspace/members`
+
+Owners only. Body: `{ "name", "email", "password" (8–128), "role": "admin" | "member" }`. Creates the account; if the email already has one, that account is added and its password is left unchanged. `201` → `{ "member", "accountCreated": boolean }`. Errors: `409` (already in the workspace).
+
+#### `PATCH /v1/workspace/members/{userId}`
+
+Owners only. Body: `{ "role": "admin" | "member" }`. `200` → member. Errors: `409` (the owner, or yourself).
+
+#### `DELETE /v1/workspace/members/{userId}`
+
+Owners only. Removes them from the workspace (their account and what they created stay). `204`. Errors: `409` (the owner, or yourself).
+
+---
+
+## 2b. Live updates
+
+### `GET /v1/events`
+
+Server-Sent Events for the active workspace (session cookie; `EventSource(url, { withCredentials: true })`). Sends `event: ready` on connect, then one event per change; a comment line every 25 s keeps it open. Delivered across server instances through Redis pub/sub. Reconnect after switching workspace; events missed while disconnected are not replayed (refetch on reconnect).
+
+- `certificates.changed`: `{ reason: "issued" | "submitted_for_approval" | "approved" | "rejected" | "resubmitted" | "deleted", count, actorId, issuanceId? }`
+- `issuance.progress`: `{ issuanceId, status: "running" | "succeeded" | "failed", processed, total }`
+
+Payloads carry ids and counts only; clients refetch what they display.
+
+---
+
 ## 3. Dashboard
 
 ### `GET /v1/dashboard/stats`
 
-"Issuing Overview" cards. Window: last 12 months.
+"Issuing Overview" cards and the delivery-summary chart in one request. Window: the current month and the 11 before it (UTC). Cached for 60 s; cleared when certificates change.
 
 `200`:
 
 ```json
 {
-	"issued": 0,
-	"opened": 0,
-	"shared": 0,
-	"from": "2025-11-30",
-	"to": "2026-11-30"
+	"from": "2026-01-01",
+	"to": "2026-12-01",
+	"issued": 12,
+	"downloaded": 3,
+	"months": [{ "periodStart": "2026-12-01", "issued": 12, "downloaded": 3 }]
 }
 ```
 
-### `GET /v1/dashboard/delivery-summary`
+- `issued`: certificates whose `issuedAt` falls in the window (pending and rejected ones aren't issued; deleted ones still count).
+- `downloaded`: certificates a recipient downloaded from the public page (`GET /v1/public/certificates/{code}/download`), each counted once per window (once per month in `months`). Staff downloads and exports don't count. Logged in `certificate_event`.
 
-Data for the delivery-summary chart.
-
-Query: `from`, `to` (dates; default last 12 months), `interval` (`day` \| `week` \| `month`, default `month`).
-
-`200`:
-
-```json
-{
-	"data": [{ "periodStart": "2026-11-01", "issued": 0, "emailed": 0, "opened": 0, "shared": 0 }]
-}
-```
+**Planned (not built):** `viewed` and `shared` (record from the public page as more `certificate_event` types) and email `opened` (needs sending emails). The separate `GET /v1/dashboard/delivery-summary` was folded into `months` above.
 
 ### `GET /v1/dashboard/value-delivered`
 
@@ -928,7 +958,7 @@ Errors: `400` (missing `Idempotency-Key`, or expiration not after the issue date
 
 "All Certificates", dashboard "Recent Certificates", recipient profile.
 
-**Built so far:** `GET /v1/certificates` (search; `certificateTemplateId`, `status`, `issueDateFrom/To`, `recipientId` filters, with `…Not` for template and status) `GET /v1/certificates/{id}`, `DELETE /v1/certificates/{id}` and `POST /v1/certificates/bulk-delete` (owners and admins; archived certificates still count toward plan usage), and `GET /v1/certificates/{id}/download`. `expired` is derived (issued, past `expirationDate`). Engagement and email fields are `false` / `not_sent` until tracking and emails exist. The other endpoints in this section are not built yet.
+**Built so far:** `GET /v1/certificates` (search; `certificateTemplateId`, `status`, `issueDateFrom/To`, `recipientId` filters, with `…Not` for template and status) `GET /v1/certificates/{id}`, `DELETE /v1/certificates/{id}` and `POST /v1/certificates/bulk-delete` (owners and admins; archived certificates still count toward plan usage), `GET /v1/certificates/{id}/download`, and `POST /v1/certificates/bulk-export` (body `{ ids, format: "csv" | "json" | "pdf" | "png" }`; PDF/PNG come as a ZIP, max 100; runs in the request until §11 exports exist). `expired` is derived (issued, past `expirationDate`). Engagement and email fields are `false` / `not_sent` until tracking and emails exist. The other endpoints in this section are not built yet.
 
 Query: list params (`search` matches recipient name, email and certificate `code`) plus:
 
@@ -1031,6 +1061,26 @@ Engagement tab.
 	"events": [{ "type": "viewed", "channel": null, "occurredAt": "…" }]
 }
 ```
+
+### Approval
+
+Certificates issued by an **owner** are issued directly. Certificates issued by an **admin or member** are created as `pending_approval` (the issuance has `requiresApproval: true`, and so does the issue response); an owner approves them (→ `issued`, `issuedAt` set) or rejects them (→ `rejected`, optional reason). Rejected certificates can be sent back (→ `pending_approval`). Pending and rejected certificates have no public verification page.
+
+Every certificate counts toward the plan's yearly usage when it is created, whatever happens to it later (pending, rejected or deleted ones included).
+
+Certificates carry `review: { reviewedAt, rejectionReason }`. All three endpoints take `{ "ids": uuid[] }` (1–1000) and return `{ "updated": number, "skipped": number }`; certificates in the wrong status are skipped.
+
+#### `POST /v1/certificates/bulk-approve`
+
+Owners only. `pending_approval` → `issued`.
+
+#### `POST /v1/certificates/bulk-reject`
+
+Owners only. Body adds optional `reason` (≤ 500 chars). `pending_approval` → `rejected`.
+
+#### `POST /v1/certificates/bulk-submit`
+
+Any role. `rejected` → `pending_approval` (clears the reason).
 
 ### Bulk actions (table selection)
 

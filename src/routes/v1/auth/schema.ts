@@ -72,3 +72,18 @@ export const MeResponseSchema = SignInResponseSchema.extend({
 		example: "7d4e2c1a-0b9f-4f3e-a1d2-5c6b7a8e9f00",
 	}),
 }).openapi("MeResponse");
+
+export const ChangePasswordSchema = z
+	.object({
+		currentPassword: z
+			.string()
+			.min(1)
+			.max(128)
+			.openapi({ description: "The password they sign in with now", example: "old-password" }),
+		newPassword: z
+			.string()
+			.min(8)
+			.max(128)
+			.openapi({ description: "8–128 characters", example: "a-new-long-password" }),
+	})
+	.openapi("ChangePassword");

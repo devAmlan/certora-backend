@@ -9,6 +9,8 @@ import { registerGetCertificate } from "./get";
 import { registerGetAllCertificates } from "./get-all";
 import { registerGetCertificateDownload } from "./get-download";
 import { registerPostBulkDeleteCertificates } from "./post-bulk-delete";
+import { registerPostBulkExportCertificates } from "./post-bulk-export";
+import { registerPostReviewCertificates } from "./post-review";
 
 /** Issued certificates in the active workspace (`/v1/certificates`). */
 export const certificatesApi = new OpenAPIHono<HonoEnv>({ defaultHook: handleZodError });
@@ -21,4 +23,6 @@ registerGetAllCertificates(certificatesApi);
 registerGetCertificate(certificatesApi);
 registerGetCertificateDownload(certificatesApi);
 registerPostBulkDeleteCertificates(certificatesApi);
+registerPostBulkExportCertificates(certificatesApi);
+registerPostReviewCertificates(certificatesApi);
 registerDeleteCertificate(certificatesApi);

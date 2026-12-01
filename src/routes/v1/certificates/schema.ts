@@ -3,7 +3,14 @@ import { z } from "@hono/zod-openapi";
 const UUID_EXAMPLE = "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f";
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const UUID_LIST = new RegExp(`^${UUID}(,${UUID})*$`, "i");
-export const CERTIFICATE_STATUSES = ["draft", "scheduled", "issued", "expired"] as const;
+export const CERTIFICATE_STATUSES = [
+	"draft",
+	"scheduled",
+	"pending_approval",
+	"rejected",
+	"issued",
+	"expired",
+] as const;
 const STATUS_LIST = new RegExp(
 	`^(${CERTIFICATE_STATUSES.join("|")})(,(${CERTIFICATE_STATUSES.join("|")}))*$`,
 );
@@ -66,8 +73,20 @@ export const CertificateResponseSchema = z
 			.datetime()
 			.nullable()
 			.openapi({ description: "Scheduled issue time", example: null }),
+		review: z
+			.object({
+				reviewedAt: z.iso.datetime().nullable().openapi({
+					description: "When an owner last approved or rejected it",
+					example: null,
+				}),
+				rejectionReason: z
+					.string()
+					.nullable()
+					.openapi({ description: "Why it was rejected, if it was", example: null }),
+			})
+			.openapi({ description: "Approval review (certificates issued by admins and members)" }),
 		verificationUrl: z.string().openapi({
-			description: "Public verification page",
+			description: "Public verification page (only works once issued)",
 			example: "https://app.example.com/verify/7K2QX9M4A1BZ0P3R",
 		}),
 		createdAt: z.iso
@@ -181,3 +200,49 @@ export const DownloadQuerySchema = z.object({
 export const BinaryResponseSchema = z
 	.string()
 	.openapi({ description: "Binary file", format: "binary" });
+
+export const BulkExportCertificatesSchema = z
+	.object({
+		ids: z
+			.array(z.uuid())
+			.min(1)
+			.max(1000)
+			.openapi({
+				description: "Certificate ids, 1–1000 (1–100 for pdf / png)",
+				example: [UUID_EXAMPLE],
+			}),
+		format: z.enum(["csv", "json", "pdf", "png"]).openapi({
+			description: "csv / json: one data file; pdf / png: a ZIP with one file per certificate",
+			example: "pdf",
+		}),
+	})
+	.openapi("BulkExportCertificates");
+
+export const ReviewCertificatesSchema = z
+	.object({
+		ids: z
+			.array(z.uuid())
+			.min(1)
+			.max(1000)
+			.openapi({ description: "Certificate ids, 1–1000", example: [UUID_EXAMPLE] }),
+	})
+	.openapi("ReviewCertificates");
+
+export const RejectCertificatesSchema = ReviewCertificatesSchema.extend({
+	reason: z
+		.string()
+		.trim()
+		.max(500)
+		.optional()
+		.openapi({ description: "Shown to the team", example: "Wrong course name" }),
+}).openapi("RejectCertificates");
+
+export const ReviewResponseSchema = z
+	.object({
+		updated: z.number().int().openapi({ description: "Certificates that changed", example: 8 }),
+		skipped: z.number().int().openapi({
+			description: "Ids not in the right status, deleted or not in this workspace",
+			example: 0,
+		}),
+	})
+	.openapi("ReviewCertificatesResult");
