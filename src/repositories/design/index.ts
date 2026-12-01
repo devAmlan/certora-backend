@@ -3,6 +3,7 @@ export type {
 	DesignCreateData,
 	DesignFilters,
 	DesignKind,
+	DesignPage,
 	DesignSort,
 	DesignSummary,
 	DesignUpdateData,

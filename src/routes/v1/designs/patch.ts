@@ -7,6 +7,7 @@ import { invalidateDesignCache } from "./cache";
 import type { designsApi } from "./index";
 import { DesignIdParamSchema, DesignResponseSchema, PatchDesignSchema } from "./schema";
 import { toDesignResponse } from "./serialize";
+import { designViewer } from "./viewer";
 
 const patchRoute = createRoute({
 	method: "patch",
@@ -38,11 +39,7 @@ export const registerPatchDesign = (api: typeof designsApi) => {
 		const { id } = c.req.valid("param");
 		const body = c.req.valid("json");
 
-		const updated = await updateIfExists(
-			id,
-			{ workspaceId: c.get("workspace").id, userId: c.get("user").id },
-			body,
-		);
+		const updated = await updateIfExists(id, designViewer(c), body);
 		if (!updated) {
 			throw new OpenStatusApiError({ code: "NOT_FOUND", message: "Design not found" });
 		}

@@ -7,6 +7,7 @@ import { type DesignKind, findAll } from "@/repositories/design";
 import type { designsApi } from "./index";
 import { DesignQuerySchema, PaginatedDesignResponseSchema } from "./schema";
 import { toDesignSummary } from "./serialize";
+import { designViewer } from "./viewer";
 
 const CACHE_TTL = 180; // 3 minutes
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -36,9 +37,9 @@ const splitKinds = (value?: string) => value?.split(",") as DesignKind[] | undef
 export const registerGetAllDesigns = (api: typeof designsApi) => {
 	return api.openapi(getAllRoute, async (c) => {
 		const query = c.req.valid("query");
-		const viewer = { workspaceId: c.get("workspace").id, userId: c.get("user").id };
+		const viewer = designViewer(c);
 
-		// Visibility depends on the caller (private designs), so the key includes the user too.
+		// Visibility depends on the caller (private designs, role), so the key includes the viewer.
 		const cacheKey = redisCache.generateCacheKey("GET", c.req.path, { ...query, ...viewer });
 		try {
 			const cached = await redisCache.get<DesignList>(cacheKey);

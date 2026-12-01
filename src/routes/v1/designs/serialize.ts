@@ -12,6 +12,7 @@ export function toDesignSummary(row: DesignSummary): DesignSummaryResponse {
 		kind: row.kind,
 		isPrivate: row.isPrivate,
 		thumbnailUrl: row.thumbnailUrl,
+		page: row.page,
 		// Certificate templates (§7) do not exist yet.
 		usedInTemplateCount: 0,
 		createdAt: row.createdAt.toISOString(),
@@ -21,8 +22,6 @@ export function toDesignSummary(row: DesignSummary): DesignSummaryResponse {
 
 /** Full design; `document` was validated against `DesignDocumentSchema` before it was stored. */
 export function toDesignResponse(row: Design): DesignResponse {
-	return {
-		...toDesignSummary(row),
-		document: row.document as z.output<typeof DesignDocumentSchema>,
-	};
+	const document = row.document as z.output<typeof DesignDocumentSchema>;
+	return { ...toDesignSummary({ ...row, page: document.page }), document };
 }

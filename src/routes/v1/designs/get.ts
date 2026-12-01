@@ -6,6 +6,7 @@ import { findById } from "@/repositories/design";
 import type { designsApi } from "./index";
 import { DesignIdParamSchema, DesignResponseSchema } from "./schema";
 import { toDesignResponse } from "./serialize";
+import { designViewer } from "./viewer";
 
 const getRoute = createRoute({
 	method: "get",
@@ -27,10 +28,7 @@ const getRoute = createRoute({
 export const registerGetDesign = (api: typeof designsApi) => {
 	return api.openapi(getRoute, async (c) => {
 		const { id } = c.req.valid("param");
-		const row = await findById(id, {
-			workspaceId: c.get("workspace").id,
-			userId: c.get("user").id,
-		});
+		const row = await findById(id, designViewer(c));
 		if (!row) {
 			throw new OpenStatusApiError({ code: "NOT_FOUND", message: "Design not found" });
 		}

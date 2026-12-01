@@ -7,6 +7,7 @@ import { invalidateDesignCache } from "./cache";
 import type { designsApi } from "./index";
 import { DesignIdParamSchema, DesignResponseSchema, DuplicateDesignSchema } from "./schema";
 import { toDesignResponse } from "./serialize";
+import { designViewer } from "./viewer";
 
 const MAX_NAME_LENGTH = 120;
 
@@ -37,7 +38,7 @@ export const registerDuplicateDesign = (api: typeof designsApi) => {
 	return api.openapi(duplicateRoute, async (c) => {
 		const { id } = c.req.valid("param");
 		const body = c.req.valid("json");
-		const viewer = { workspaceId: c.get("workspace").id, userId: c.get("user").id };
+		const viewer = designViewer(c);
 
 		const source = await findById(id, viewer);
 		if (!source) {

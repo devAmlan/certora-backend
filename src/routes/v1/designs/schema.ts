@@ -127,21 +127,23 @@ export const CustomAttributeSchema = z
 	})
 	.openapi("DesignCustomAttribute");
 
+export const DesignPageSchema = z
+	.object({
+		size: z
+			.enum(["a4", "letter"])
+			.default("a4")
+			.openapi({ description: "Page size", example: "a4" }),
+		orientation: z
+			.enum(["landscape", "portrait"])
+			.default("landscape")
+			.openapi({ description: "Page orientation", example: "landscape" }),
+	})
+	.openapi("DesignPage", { description: "Page settings" });
+
 export const DesignDocumentSchema = z
 	.object({
 		schemaVersion: z.literal(1).openapi({ description: "Document schema version", example: 1 }),
-		page: z
-			.object({
-				size: z
-					.enum(["a4", "letter"])
-					.default("a4")
-					.openapi({ description: "Page size", example: "a4" }),
-				orientation: z
-					.enum(["landscape", "portrait"])
-					.default("landscape")
-					.openapi({ description: "Page orientation", example: "landscape" }),
-			})
-			.openapi({ description: "Page settings" }),
+		page: DesignPageSchema,
 		customAttributes: CustomAttributeSchema.array()
 			.max(100)
 			.default([])
@@ -198,6 +200,7 @@ export const DesignSummarySchema = z
 			.string()
 			.nullable()
 			.openapi({ description: "Thumbnail image URL; null until rendered", example: null }),
+		page: DesignPageSchema,
 		usedInTemplateCount: z
 			.number()
 			.int()

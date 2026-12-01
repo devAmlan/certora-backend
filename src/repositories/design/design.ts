@@ -33,8 +33,11 @@ export type DesignUpdateData = Partial<
 	Pick<DesignCreateData, "name" | "kind" | "document" | "isPrivate">
 >;
 
-/** Who is asking: scopes every read/write to the workspace and hides other users' private designs. */
-export type DesignViewer = { workspaceId: string; userId: string };
+/**
+ * Who is asking: scopes every read/write to the workspace. Other members' private designs are
+ * hidden unless `canViewPrivate` (owners and admins, from the RBAC matrix).
+ */
+export type DesignViewer = { workspaceId: string; userId: string; canViewPrivate: boolean };
 
 export type DesignSort = "createdAt" | "-createdAt" | "name" | "-name";
 
@@ -52,26 +55,34 @@ export type DesignFilters = {
 	usedInTemplate?: boolean;
 };
 
-/** List columns: everything except the (large) document. */
+/** Page settings stored in `document.page`. */
+export type DesignPage = { size: "a4" | "letter"; orientation: "landscape" | "portrait" };
+
+/** List columns: everything except the (large) document, plus its page settings. */
 const summaryColumns = {
 	id: design.id,
 	name: design.name,
 	kind: design.kind,
 	isPrivate: design.isPrivate,
 	thumbnailUrl: design.thumbnailUrl,
+	page: sql<DesignPage>`${design.document} -> 'page'`,
 	createdAt: design.createdAt,
 	updatedAt: design.updatedAt,
 };
 
-export type DesignSummary = { [K in keyof typeof summaryColumns]: Design[K] };
+export type DesignSummary = Pick<
+	Design,
+	"id" | "name" | "kind" | "isPrivate" | "thumbnailUrl" | "createdAt" | "updatedAt"
+> & { page: DesignPage };
 
-/** Non-archived designs in the viewer's workspace that are public or created by the viewer. */
+/** Non-archived designs in the viewer's workspace that the viewer may see. */
 function visibleTo(viewer: DesignViewer): SQL {
-	return and(
+	const scope = and(
 		eq(design.workspaceId, viewer.workspaceId),
 		eq(design.isArchived, false),
-		or(eq(design.isPrivate, false), eq(design.createdById, viewer.userId)),
 	) as SQL;
+	if (viewer.canViewPrivate) return scope;
+	return and(scope, or(eq(design.isPrivate, false), eq(design.createdById, viewer.userId))) as SQL;
 }
 
 function escapeLike(value: string): string {

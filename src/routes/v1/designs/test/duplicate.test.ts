@@ -42,16 +42,19 @@ test("the copy of a shared design belongs to whoever duplicated it", async () =>
 	const owner = await getAuthCookie(app);
 	created.push(owner.email);
 	const member = await joinWorkspace(owner.cookie, "member");
-	created.push(member.email);
+	const otherMember = await joinWorkspace(owner.cookie, "member");
+	created.push(member.email, otherMember.email);
 	const design = await createDesign(owner.cookie);
 
 	const res = await request(member.cookie, "POST", `/${design.id}/duplicate`);
 	expect(res.status).toBe(201);
 	const copy = DesignResponseSchema.parse(await res.json());
 
-	// Making the copy private hides it from the original owner, proving the member created it.
+	// Once private, the copy is visible to its creator but not to another member,
+	// proving the member who duplicated it owns it.
 	await request(member.cookie, "PATCH", `/${copy.id}`, { isPrivate: true });
-	expect((await request(owner.cookie, "GET", `/${copy.id}`)).status).toBe(404);
+	expect((await request(member.cookie, "GET", `/${copy.id}`)).status).toBe(200);
+	expect((await request(otherMember.cookie, "GET", `/${copy.id}`)).status).toBe(404);
 });
 
 test("returns 404 for a design in another workspace", async () => {

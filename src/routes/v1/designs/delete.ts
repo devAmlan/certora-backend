@@ -6,6 +6,7 @@ import { archive } from "@/repositories/design";
 import { invalidateDesignCache } from "./cache";
 import type { designsApi } from "./index";
 import { DesignIdParamSchema } from "./schema";
+import { designViewer } from "./viewer";
 
 const deleteRoute = createRoute({
 	method: "delete",
@@ -24,10 +25,7 @@ const deleteRoute = createRoute({
 export const registerDeleteDesign = (api: typeof designsApi) => {
 	return api.openapi(deleteRoute, async (c) => {
 		const { id } = c.req.valid("param");
-		const archived = await archive(id, {
-			workspaceId: c.get("workspace").id,
-			userId: c.get("user").id,
-		});
+		const archived = await archive(id, designViewer(c));
 		if (!archived) {
 			throw new OpenStatusApiError({ code: "NOT_FOUND", message: "Design not found" });
 		}

@@ -28,3 +28,9 @@ test("workspace settings: owner/admin edit, member only views", () => {
 	expect(can("member", "workspace", "view")).toBe(true);
 	expect(can("member", "workspace", "edit")).toBe(false);
 });
+
+test("only owners and admins see other members' private designs", () => {
+	expect(can("owner", "design", "viewPrivate")).toBe(true);
+	expect(can("admin", "design", "viewPrivate")).toBe(true);
+	expect(can("member", "design", "viewPrivate")).toBe(false);
+});

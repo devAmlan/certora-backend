@@ -3,7 +3,8 @@ import type { WorkspaceRole } from "./roles";
 /** Every RBAC resource and the actions that exist on it. Add new resources/actions here first. */
 export const RESOURCE_ACTIONS = {
 	workspace: ["view", "edit"],
-	design: ["view", "create", "edit", "delete"],
+	/** `viewPrivate`: see other members' private designs */
+	design: ["view", "viewPrivate", "create", "edit", "delete"],
 } as const;
 
 export type Resource = keyof typeof RESOURCE_ACTIONS;
@@ -15,11 +16,11 @@ type RolePermissions = { [R in Resource]?: readonly Action<R>[] };
 export const PERMISSIONS: Record<WorkspaceRole, RolePermissions> = {
 	owner: {
 		workspace: ["view", "edit"],
-		design: ["view", "create", "edit", "delete"],
+		design: ["view", "viewPrivate", "create", "edit", "delete"],
 	},
 	admin: {
 		workspace: ["view", "edit"],
-		design: ["view", "create", "edit", "delete"],
+		design: ["view", "viewPrivate", "create", "edit", "delete"],
 	},
 	member: {
 		workspace: ["view"],
