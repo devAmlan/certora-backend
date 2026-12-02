@@ -1,0 +1,1 @@
+ALTER TABLE "workspace_asset" ADD COLUMN "archived_at" timestamp with time zone;

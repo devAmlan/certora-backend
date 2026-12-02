@@ -11,7 +11,7 @@ const route = createRoute({
 	tags: ["auth"],
 	summary: "Change password",
 	description:
-		"Changes the signed-in user's password and signs out their other sessions (this one stays signed in). 400: the current password is wrong.",
+		"Changes the signed-in user's password and signs them out everywhere, including this session (the session cookie is cleared), so they sign in again with the new password. 400: the current password is wrong.",
 	path: "/change-password",
 	middleware: [authMiddleware],
 	request: {
@@ -27,17 +27,22 @@ const route = createRoute({
 	},
 });
 
+/**
+ * Changes the password, then ends every session of the user (this one included) and clears the
+ * cookie. The current session is kept alive through the change so the revoke and sign-out can
+ * authenticate with it.
+ */
 export const registerPostChangePassword = (api: typeof authApi) =>
 	api.openapi(route, async (c) => {
 		const body = c.req.valid("json");
-		const { headers } = await auth.api
-			.changePassword({
-				body: { ...body, revokeOtherSessions: true },
-				headers: c.req.raw.headers,
-				returnHeaders: true,
-			})
+		const requestHeaders = c.req.raw.headers;
+		await auth.api
+			.changePassword({ body: { ...body, revokeOtherSessions: false }, headers: requestHeaders })
 			.catch(toApiError);
-		// revoking other sessions issues this session a new cookie
+		await auth.api.revokeSessions({ headers: requestHeaders }).catch(toApiError);
+		const { headers } = await auth.api
+			.signOut({ headers: requestHeaders, returnHeaders: true })
+			.catch(toApiError);
 		forwardAuthCookies(c, headers);
 		return c.body(null, 204);
 	});

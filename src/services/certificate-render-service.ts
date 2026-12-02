@@ -6,6 +6,7 @@ import { findById as findTemplate } from "@/repositories/certificate-template";
 import { findDocument } from "@/repositories/design";
 import { findByIdUnscoped as findIssuance } from "@/repositories/issuance";
 import { findById as findWorkspace } from "@/repositories/workspace";
+import { workspaceAssetResolver } from "@/services/asset-service";
 
 export type CertificateFormat = "pdf" | "png";
 
@@ -87,7 +88,9 @@ export async function renderCertificate(
 		},
 	});
 	// validated against DesignDocumentSchema when the design was saved
-	const { html, page } = await renderDesignHtml(document as RenderableDocument, values);
+	const { html, page } = await renderDesignHtml(document as RenderableDocument, values, {
+		resolveAsset: workspaceAssetResolver(certificate.workspaceId),
+	});
 	const file: RenderedCertificate =
 		format === "pdf"
 			? {

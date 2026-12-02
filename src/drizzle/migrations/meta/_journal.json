@@ -57,6 +57,48 @@
       "when": 1796130259880,
       "tag": "0007_rainy_colossus",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796187450645,
+      "tag": "0008_dizzy_overlord",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796188324903,
+      "tag": "0009_nasty_kate_bishop",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796204065502,
+      "tag": "0010_silly_nova",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796207664034,
+      "tag": "0011_cute_avengers",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796210639155,
+      "tag": "0012_dapper_ozymandias",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796211702066,
+      "tag": "0013_light_quasar",
+      "breakpoints": true
     }
   ]
 }

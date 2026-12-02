@@ -1,2 +1,7 @@
-export type { CertificateEventCreateData, CertificateEventType } from "./certificate-event";
-export { create } from "./certificate-event";
+export type {
+	CertificateEventCreateData,
+	CertificateEventType,
+	RecipientActivity,
+	RecipientActivityFilters,
+} from "./certificate-event";
+export { create, findForRecipient } from "./certificate-event";

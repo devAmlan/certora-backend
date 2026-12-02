@@ -1,9 +1,10 @@
 import { createRoute } from "@hono/zod-openapi";
 import { openApiErrorResponses } from "@/libs/errors/errorResponses";
-import { publishWorkspaceEvent } from "@/libs/events";
 import { requirePermission } from "@/middlewares/rbac";
 import { archiveMany } from "@/repositories/certificate";
+import { announceCertificateChange } from "@/services/activity-service";
 import { invalidateCertificateCache } from "./cache";
+import { deleteScopeFor } from "./delete-scope";
 import type { certificatesApi } from "./index";
 import { BulkDeleteCertificatesSchema, BulkDeleteResponseSchema } from "./schema";
 
@@ -12,7 +13,7 @@ const route = createRoute({
 	tags: ["certificate"],
 	summary: "Delete certificates",
 	description:
-		"Archives up to 1000 certificates in one request. Ids that don't exist in the workspace or are already deleted are skipped. Owners and admins only.",
+		"Archives up to 1000 certificates in one request. Ids that don't exist in the workspace or are already deleted are skipped. Owners can delete any certificate; admins only ones they created that are not issued (draft, scheduled, waiting for approval, rejected or expired).",
 	path: "/bulk-delete",
 	middleware: [requirePermission("certificate", "delete")] as const,
 	request: {
@@ -34,14 +35,15 @@ const route = createRoute({
 export const registerPostBulkDeleteCertificates = (api: typeof certificatesApi) =>
 	api.openapi(route, async (c) => {
 		const ids = [...new Set(c.req.valid("json").ids)];
-		const deleted = await archiveMany(ids, c.get("workspace").id);
+		// ids the caller may not delete are skipped, like missing ones
+		const deleted = await archiveMany(ids, c.get("workspace").id, undefined, deleteScopeFor(c));
 		if (deleted > 0) {
 			await invalidateCertificateCache();
-			await publishWorkspaceEvent(c.get("workspace").id, {
-				type: "certificates.changed",
-				reason: "deleted",
-				count: deleted,
+			await announceCertificateChange({
+				workspaceId: c.get("workspace").id,
 				actorId: c.get("user").id,
+				type: "deleted",
+				count: deleted,
 			});
 		}
 		return c.json({ deleted }, 200);

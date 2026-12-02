@@ -15,7 +15,6 @@ export type IssuanceAttribute = {
 
 export const RECIPIENT_NAME = "[recipient.name]";
 export const RECIPIENT_EMAIL = "[recipient.email]";
-export const EXPIRES_ON = "[certificate.expires_on]";
 
 /** Built-in placeholders the server fills in; never collected per row. */
 export const GENERATED_PLACEHOLDERS = [
@@ -52,7 +51,7 @@ export function usedPlaceholders(document: DocumentLike): Set<string> {
 }
 
 /**
- * Attributes a column can be mapped to: recipient name and email (required), expiry date, and
+ * Attributes a column can be mapped to: recipient name and email (required) and
  * the design's custom attributes (required when the design shows them and they vary per certificate).
  */
 export function issuanceAttributes(document: DocumentLike): IssuanceAttribute[] {
@@ -60,7 +59,6 @@ export function issuanceAttributes(document: DocumentLike): IssuanceAttribute[] 
 	return [
 		{ placeholder: RECIPIENT_NAME, label: "Recipient Name", type: "text", isRequired: true },
 		{ placeholder: RECIPIENT_EMAIL, label: "Recipient Email", type: "email", isRequired: true },
-		{ placeholder: EXPIRES_ON, label: "Expiry Date", type: "date", isRequired: false },
 		...document.customAttributes.map((a) => ({
 			placeholder: a.placeholder,
 			label: a.label,

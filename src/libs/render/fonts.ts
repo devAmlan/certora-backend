@@ -28,6 +28,16 @@ const FACES: { family: string; weight: string; file: string }[] = [
 		weight: "200 900",
 		file: "@fontsource-variable/source-serif-4/files/source-serif-4-latin-ext-wght-normal.woff2",
 	},
+	{
+		family: "Dancing Script Variable",
+		weight: "400 700",
+		file: "@fontsource-variable/dancing-script/files/dancing-script-latin-wght-normal.woff2",
+	},
+	{
+		family: "Dancing Script Variable",
+		weight: "400 700",
+		file: "@fontsource-variable/dancing-script/files/dancing-script-latin-ext-wght-normal.woff2",
+	},
 ];
 
 let css: string | undefined;
@@ -41,9 +51,9 @@ export function fontFaceCss(): string {
 	return css;
 }
 
-/** Same stacks as the frontend's `--font-sans` / `--font-serif` and `font-[cursive]`. */
+/** Same stacks as the frontend's `--font-sans`, `--font-serif` and `--font-script`. */
 export const FONT_STACKS = {
 	sans: "'Geist Variable', sans-serif",
 	serif: "'Source Serif 4 Variable', Georgia, serif",
-	script: "cursive",
+	script: "'Dancing Script Variable', cursive",
 } as const;

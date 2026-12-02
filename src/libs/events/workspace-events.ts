@@ -23,6 +23,29 @@ export type WorkspaceEvent =
 			issuanceId?: string;
 	  }
 	| {
+			/**
+			 * something was added to the workspace's activity (the notification centre): a team
+			 * action or a recipient download. Apps refetch the feed and the unread count.
+			 */
+			type: "activity.created";
+			activityType:
+				| "issued"
+				| "submitted_for_approval"
+				| "approved"
+				| "rejected"
+				| "resubmitted"
+				| "unapproved"
+				| "deleted"
+				| "downloaded";
+			/** who did it (`null` for recipients and background jobs) */
+			actorId: string | null;
+	  }
+	| {
+			/** the owner changed who may do what; apps refetch the session's permissions */
+			type: "permissions.changed";
+			actorId: string;
+	  }
+	| {
 			type: "issuance.progress";
 			issuanceId: string;
 			status: "running" | "succeeded" | "failed";

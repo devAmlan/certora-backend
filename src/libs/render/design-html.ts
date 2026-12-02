@@ -68,8 +68,19 @@ function fill(text: string, values: Readonly<Record<string, string>>): string {
 
 const assetCache = new Map<string, { src: string; expires: number }>();
 
-/** Built-in artwork from the assets bucket, inlined; anything else is the "Image unavailable" box. */
-async function imageSrc(assetId: string): Promise<string> {
+/** Inlines an uploaded image (`asset:<uuid>`) as a data URL; `null` when it can't be drawn. */
+export type AssetResolver = (assetId: string) => Promise<string | null>;
+
+const ASSET_PREFIX = "asset:";
+
+/**
+ * Built-in artwork from the assets bucket and the workspace's uploads (through `resolveAsset`),
+ * inlined; anything else is the "Image unavailable" box.
+ */
+async function imageSrc(assetId: string, resolveAsset: AssetResolver | undefined): Promise<string> {
+	if (assetId.startsWith(ASSET_PREFIX)) {
+		return (await resolveAsset?.(assetId)) ?? MISSING_IMAGE;
+	}
 	const id =
 		LEGACY_ASSET_IDS[assetId] ??
 		(assetId.startsWith("element-") ? `${BUILTIN}${assetId}` : assetId);
@@ -87,11 +98,12 @@ async function imageSrc(assetId: string): Promise<string> {
 async function elementHtml(
 	element: RenderableElement,
 	values: Readonly<Record<string, string>>,
+	resolveAsset: AssetResolver | undefined,
 ): Promise<string> {
 	const box = `left:${element.x}px;top:${element.y}px;width:${element.width}px;transform:rotate(${element.rotation}deg)`;
 	switch (element.kind) {
 		case "image":
-			return `<div class="el" style="${box};height:${element.height}px"><img alt="${escapeHtml(element.name)}" src="${await imageSrc(element.assetId)}"></div>`;
+			return `<div class="el" style="${box};height:${element.height}px"><img alt="${escapeHtml(element.name)}" src="${await imageSrc(element.assetId, resolveAsset)}"></div>`;
 		case "qr": {
 			const value = fill(element.value, values);
 			const svg = renderSVG(value || " ", {
@@ -129,10 +141,13 @@ async function elementHtml(
 export async function renderDesignHtml(
 	document: RenderableDocument,
 	values: Readonly<Record<string, string>>,
+	options: { resolveAsset?: AssetResolver } = {},
 ): Promise<{ html: string; page: PageSize }> {
 	const page = pageSize(document.page);
 	const body = (
-		await Promise.all(document.elements.map((element) => elementHtml(element, values)))
+		await Promise.all(
+			document.elements.map((element) => elementHtml(element, values, options.resolveAsset)),
+		)
 	).join("");
 	const html = `<!doctype html><html><head><meta charset="utf-8"><style>
 ${fontFaceCss()}

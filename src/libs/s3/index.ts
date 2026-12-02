@@ -1,1 +1,8 @@
-export { assetsBaseUrl, assetsBucket, getTextObject, putPublicAsset } from "./s3";
+export {
+	assetsBaseUrl,
+	assetsBucket,
+	getObjectBytes,
+	getTextObject,
+	putPrivateObject,
+	putPublicAsset,
+} from "./s3";

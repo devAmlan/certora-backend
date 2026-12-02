@@ -4,6 +4,7 @@ import { OpenStatusApiError } from "@/libs/errors/main-util";
 import { requirePermission } from "@/middlewares/rbac";
 import { findByIds } from "@/repositories/certificate";
 import { exportCertificates, MAX_RENDERED_EXPORT } from "@/services/certificate-export-service";
+import { saveExport } from "@/services/data-export-service";
 import type { certificatesApi } from "./index";
 import { BinaryResponseSchema, BulkExportCertificatesSchema } from "./schema";
 
@@ -11,9 +12,9 @@ const route = createRoute({
 	method: "post",
 	tags: ["certificate"],
 	summary: "Export certificates",
-	description: `Downloads the selected certificates: CSV or JSON data, or a ZIP of PDFs or 300 dpi PNGs (at most ${MAX_RENDERED_EXPORT}). Ids that don't exist in the workspace or were deleted are skipped. Runs in the request until exports move to a worker.`,
+	description: `Downloads the selected certificates: CSV or JSON data, or a ZIP of PDFs or 300 dpi PNGs (at most ${MAX_RENDERED_EXPORT}). Ids that don't exist in the workspace or were deleted are skipped. A copy is kept in the caller's Export History (GET /v1/exports). Runs in the request until exports move to a worker.`,
 	path: "/bulk-export",
-	middleware: [requirePermission("certificate", "view")] as const,
+	middleware: [requirePermission("certificate", "export")] as const,
 	request: {
 		body: {
 			description: "Certificates and format",
@@ -52,6 +53,13 @@ export const registerPostBulkExportCertificates = (api: typeof certificatesApi) 
 			});
 		}
 		const file = await exportCertificates(certificates, format);
+		await saveExport({
+			workspaceId: c.get("workspace").id,
+			userId: c.get("user").id,
+			format,
+			itemCount: certificates.length,
+			file,
+		});
 		return c.body(new Uint8Array(file.bytes), 200, {
 			"Content-Type": file.contentType,
 			"Content-Disposition": `attachment; filename="${file.fileName}"`,

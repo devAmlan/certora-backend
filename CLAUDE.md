@@ -299,7 +299,8 @@ All API errors have exactly this JSON shape:
 
 - Tenancy: every workspace-scoped module applies `authMiddleware` then `activeWorkspaceMiddleware` (`middlewares/workspace.ts`), which sets `c.get("workspace")` = the session's active workspace with the caller's `role`.
 - Roles are per workspace, stored on `workspace_member.role`: `owner` > `admin` > `member`.
-- Permissions are a static matrix in code (`libs/rbac/`): role → resource → allowed actions (`view`, `create`, `edit`, `delete`, plus resource-specific ones like `issue`). No policies in the DB.
+- Permissions are a static matrix in code (`libs/rbac/`): role → resource → allowed actions (`view`, `create`, `edit`, `delete`, plus resource-specific ones like `issue`). No policies in the DB, with one exception:
+- **Switchable permissions** (`libs/rbac/toggleable.ts`, `workspace_permission` enum): a short, explicit list the owner can turn on/off per role (`workspace_role_permission`) and per person (`workspace_member_permission`). Resolution: person's exception → role setting → matrix default; the owner always has everything. `requirePermission` applies this automatically (`services/permission-service.ts`). Today only `certificate.export`. To add one: enum value + migration, entry in `TOGGLEABLE_PERMISSIONS`, schema keys in `routes/v1/workspace/schema.ts` and `auth/schema.ts`.
 - Per-route middleware in `createRoute({ middleware: [...] })`: `requirePermission("<resource>", "<action>")` (`middlewares/rbac.ts`) checks the caller's role against the matrix and throws `FORBIDDEN`. When adding a resource or action, add it to the matrix.
 - Do not hand-roll role checks in handlers; use `requirePermission`.
 - **Every repository query is scoped by `workspaceId`** from `c.get("workspace").id`. Never return cross-tenant data; a row in another workspace is `NOT_FOUND`, not `FORBIDDEN`.

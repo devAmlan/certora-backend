@@ -5,7 +5,6 @@ import { redisCache } from "@/libs/cache";
 import { OpenStatusApiError } from "@/libs/errors/main-util";
 import { publishWorkspaceEvent } from "@/libs/events";
 import {
-	EXPIRES_ON,
 	type IssuanceAttribute,
 	initialColumns,
 	issuanceAttributes,
@@ -13,12 +12,8 @@ import {
 	RECIPIENT_NAME,
 } from "@/libs/issuance/attributes";
 import { matchHeaders } from "@/libs/issuance/spreadsheet";
-import {
-	isIsoDate,
-	todayIso,
-	validateRow,
-	withDuplicateEmailErrors,
-} from "@/libs/issuance/validation";
+import { todayIso, validateRow, withDuplicateEmailErrors } from "@/libs/issuance/validation";
+import { can } from "@/libs/rbac";
 import type { WorkspaceRole } from "@/libs/rbac/roles";
 import type { DBOrTX } from "@/libs/types/db-types";
 import { isUniqueViolation } from "@/libs/utils/db-errors";
@@ -58,6 +53,7 @@ import {
 } from "@/repositories/issuance";
 import { upsertByEmail } from "@/repositories/recipient";
 import { findById as findWorkspace } from "@/repositories/workspace";
+import { announceCertificateChange } from "@/services/activity-service";
 import { usagePeriodStart } from "@/services/workspace-progress-service";
 
 const LOG = "[issuance]";
@@ -111,10 +107,9 @@ export function attributeValues(
 }
 
 /**
- * Re-validates every row against the current columns and `issueDate` (expiry must be after it),
- * including duplicate emails across rows. Writes only rows whose result changed.
+ * Re-validates every row against the current columns, including duplicate emails across rows. Writes only rows whose result changed.
  */
-async function revalidate(issuance: Issuance, issueDate: string, tx: DBOrTX): Promise<void> {
+async function revalidate(issuance: Issuance, tx: DBOrTX): Promise<void> {
 	const [columns, rows, document] = await Promise.all([
 		listColumns(issuance.id, tx),
 		listAllRows(issuance.id, tx),
@@ -131,7 +126,7 @@ async function revalidate(issuance: Issuance, issueDate: string, tx: DBOrTX): Pr
 			return {
 				row,
 				email: values[RECIPIENT_EMAIL],
-				errors: validateRow(values, attributes, issueDate),
+				errors: validateRow(values, attributes),
 			};
 		}),
 	);
@@ -166,23 +161,55 @@ export type CreateDraftInput = {
 	hasConsent: true;
 };
 
+/**
+ * The template and the design to issue with (the given one, else the first attached), with the
+ * design's document. Throws when the template or design is missing or not attached.
+ */
+async function resolveDesign(
+	workspaceId: string,
+	certificateTemplateId: string,
+	requestedDesignId: string | undefined,
+	tx: DBOrTX,
+) {
+	const template = await findTemplate(certificateTemplateId, workspaceId, tx);
+	if (!template) throw notFound("Certificate template not found");
+	const designs = (await findDesignsForTemplates([template.id], tx)).get(template.id) ?? [];
+	const designId = requestedDesignId ?? designs[0]?.id;
+	if (!designId)
+		throw conflict("Attach a design to this certificate template before issuing from it");
+	if (!designs.some((d) => d.id === designId)) {
+		throw new OpenStatusApiError({
+			code: "BAD_REQUEST",
+			message: "That design is not attached to this template",
+		});
+	}
+	const document = await findDocument(designId, workspaceId, tx);
+	if (!document) throw notFound("Design not found");
+	return { template, designId, document: document as DesignDocument };
+}
+
+/**
+ * The columns a new issuance from this template starts with (see `initialColumns`): what the
+ * manual table shows and the spreadsheet template's headers.
+ */
+export async function starterColumns(
+	workspaceId: string,
+	certificateTemplateId: string,
+	designId?: string,
+): Promise<IssuanceAttribute[]> {
+	const { document } = await resolveDesign(workspaceId, certificateTemplateId, designId, db);
+	return initialColumns(document);
+}
+
 /** Starts a draft for a template and one of its designs, with columns for the attributes it needs. */
 export async function createDraft(scope: Scope, input: CreateDraftInput): Promise<Issuance> {
 	return db.transaction(async (tx) => {
-		const template = await findTemplate(input.certificateTemplateId, scope.workspaceId, tx);
-		if (!template) throw notFound("Certificate template not found");
-		const designs = (await findDesignsForTemplates([template.id], tx)).get(template.id) ?? [];
-		const designId = input.designId ?? designs[0]?.id;
-		if (!designId)
-			throw conflict("Attach a design to this certificate template before issuing from it");
-		if (!designs.some((d) => d.id === designId)) {
-			throw new OpenStatusApiError({
-				code: "BAD_REQUEST",
-				message: "That design is not attached to this template",
-			});
-		}
-		const document = await findDocument(designId, scope.workspaceId, tx);
-		if (!document) throw notFound("Design not found");
+		const { template, designId, document } = await resolveDesign(
+			scope.workspaceId,
+			input.certificateTemplateId,
+			input.designId,
+			tx,
+		);
 		return create(
 			{
 				workspaceId: scope.workspaceId,
@@ -192,7 +219,7 @@ export async function createDraft(scope: Scope, input: CreateDraftInput): Promis
 				method: input.method,
 				hasConsent: input.hasConsent,
 			},
-			initialColumns(document as DesignDocument).map((a) => ({
+			initialColumns(document).map((a) => ({
 				title: a.label,
 				attribute: a.placeholder,
 				isRequired: a.isRequired,
@@ -234,7 +261,7 @@ export async function importSpreadsheet(
 				Object.fromEntries(columns.map((column, i) => [column.id, (cells[i] ?? "").trim()])),
 			);
 		await addRowsRow(id, values, tx);
-		await revalidate(issuance, todayIso(), tx);
+		await revalidate(issuance, tx);
 		return issuance;
 	});
 }
@@ -289,7 +316,7 @@ export async function addColumn(
 			tx,
 		);
 		const column = await addColumnRow(id, data, tx);
-		await revalidate(issuance, todayIso(), tx);
+		await revalidate(issuance, tx);
 		return column;
 	});
 }
@@ -312,7 +339,7 @@ export async function updateColumn(
 			await assertAttributeAvailable(issuance, data.attribute ?? null, columns, columnId, tx);
 		const updated = await updateColumnRow(columnId, id, data, tx);
 		if (!updated) throw notFound("Column not found");
-		if (remaps) await revalidate(issuance, todayIso(), tx);
+		if (remaps) await revalidate(issuance, tx);
 		return updated;
 	});
 }
@@ -328,7 +355,7 @@ export async function deleteColumn(
 		if (!column) throw notFound("Column not found");
 		if (column.isRequired) throw conflict(`“${column.title}” is required and can't be deleted`);
 		await deleteColumnRow(columnId, id, tx);
-		await revalidate(issuance, todayIso(), tx);
+		await revalidate(issuance, tx);
 	});
 }
 
@@ -356,7 +383,7 @@ export async function addRows(
 			rows.map((row) => cleanValues(row.values, columns)),
 			tx,
 		);
-		await revalidate(issuance, todayIso(), tx);
+		await revalidate(issuance, tx);
 		return listAllRows(id, tx).then((all) =>
 			all.filter((row) => added.some((a) => a.id === row.id)),
 		);
@@ -379,7 +406,7 @@ export async function updateRow(
 			{ ...row.values, ...cleanValues(values, await listColumns(id, tx)) },
 			tx,
 		);
-		await revalidate(issuance, todayIso(), tx);
+		await revalidate(issuance, tx);
 		const updated = await findRow(rowId, id, tx);
 		if (!updated) throw notFound("Row not found");
 		return updated;
@@ -390,7 +417,7 @@ export async function deleteRow(id: string, workspaceId: string, rowId: string):
 	await db.transaction(async (tx) => {
 		const issuance = await lockDraft(id, workspaceId, tx);
 		if (!(await deleteRowRow(rowId, id, tx))) throw notFound("Row not found");
-		await revalidate(issuance, todayIso(), tx);
+		await revalidate(issuance, tx);
 	});
 }
 
@@ -436,7 +463,8 @@ export async function issue(
 	options: IssueOptions,
 	issuerRole: WorkspaceRole,
 ): Promise<IssueResult> {
-	const requiresApproval = issuerRole !== "owner";
+	// people who can approve issue directly; everyone else waits for their approval
+	const requiresApproval = !can(issuerRole, "certificate", "approve");
 	const issueDate = options.issueDate ?? todayIso();
 	if (options.expirationDate && options.expirationDate <= issueDate) {
 		throw new OpenStatusApiError({
@@ -453,7 +481,7 @@ export async function issue(
 			if (issuance.issueIdempotencyKey === key) return undefined;
 			if (issuance.status !== "draft") throw conflict("This issuance has already been issued");
 
-			await revalidate(issuance, issueDate, tx);
+			await revalidate(issuance, tx);
 			const counts = await countRows(id, tx);
 			if (counts.valid === 0)
 				throw conflict("There are no valid recipients to issue certificates to");
@@ -523,10 +551,7 @@ function certificateFields(values: Record<string, string>, issuance: Issuance) {
 	return {
 		name: values[RECIPIENT_NAME] ?? "",
 		email: (values[RECIPIENT_EMAIL] ?? "").toLowerCase(),
-		expirationDate:
-			values[EXPIRES_ON] && isIsoDate(values[EXPIRES_ON])
-				? values[EXPIRES_ON]
-				: issuance.expirationDate,
+		expirationDate: issuance.expirationDate,
 		attributes: Object.fromEntries(
 			Object.entries(values).filter(([key]) => key.startsWith("[custom.")),
 		),
@@ -604,11 +629,11 @@ export async function runIssuanceJob(jobId: string): Promise<void> {
 			await updateJob(jobId, { processed });
 			// open apps refetch on these events, so drop cached lists first
 			await invalidateCertificateCaches();
-			await publishWorkspaceEvent(issuance.workspaceId, {
-				type: "certificates.changed",
-				reason: issuance.requiresApproval ? "submitted_for_approval" : "issued",
-				count: batch.length,
+			await announceCertificateChange({
+				workspaceId: issuance.workspaceId,
 				actorId: issuance.createdById,
+				type: issuance.requiresApproval ? "submitted_for_approval" : "issued",
+				count: batch.length,
 				issuanceId: issuance.id,
 			});
 			await publishProgress(issuance, "running", processed, job.total);

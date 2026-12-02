@@ -3,10 +3,10 @@ import { redisCache } from "@/libs/cache";
 import { openApiErrorResponses } from "@/libs/errors/errorResponses";
 import { CACHE_STATUS_HEADER } from "@/middlewares/cache-status";
 import { requirePermission } from "@/middlewares/rbac";
-import { type CertificateStatus, findAll } from "@/repositories/certificate";
+import { type CertificateStatus, findAllWithDrafts } from "@/repositories/certificate";
 import type { certificatesApi } from "./index";
 import { CertificateQuerySchema, PaginatedCertificateResponseSchema } from "./schema";
-import { toCertificateResponse } from "./serialize";
+import { toListItemResponse } from "./serialize";
 
 const CACHE_TTL = 180; // 3 minutes
 
@@ -16,6 +16,8 @@ const route = createRoute({
 	method: "get",
 	tags: ["certificate"],
 	summary: "List certificates",
+	description:
+		"Certificates, with the recipients of unfinished draft issuances mixed in as `draft` rows (`issuanceId` set). Drafts are left out when filtering by another status, by issue date or by recipient.",
 	path: "/",
 	middleware: [requirePermission("certificate", "view")] as const,
 	request: { query: CertificateQuerySchema },
@@ -36,7 +38,12 @@ export const registerGetAllCertificates = (api: typeof certificatesApi) =>
 		const query = c.req.valid("query");
 		const workspaceId = c.get("workspace").id;
 
-		const cacheKey = redisCache.generateCacheKey("GET", c.req.path, { ...query, workspaceId });
+		const cacheKey = redisCache.generateCacheKey("GET", c.req.path, {
+			...query,
+			attribute: query.attribute && JSON.stringify(query.attribute),
+			attributeNot: query.attributeNot && JSON.stringify(query.attributeNot),
+			workspaceId,
+		});
 		try {
 			const cached = await redisCache.get<CertificateList>(cacheKey);
 			if (cached) {
@@ -50,7 +57,7 @@ export const registerGetAllCertificates = (api: typeof certificatesApi) =>
 			);
 		}
 
-		const { data, total } = await findAll(workspaceId, {
+		const { data, total } = await findAllWithDrafts(workspaceId, {
 			limit: query.limit,
 			offset: query.offset,
 			sort: query.sort,
@@ -59,12 +66,14 @@ export const registerGetAllCertificates = (api: typeof certificatesApi) =>
 			certificateTemplateIdsNot: split(query.certificateTemplateIdNot),
 			statuses: splitStatuses(query.status),
 			statusesNot: splitStatuses(query.statusNot),
+			attributes: query.attribute,
+			attributesNot: query.attributeNot,
 			issueDateFrom: query.issueDateFrom,
 			issueDateTo: query.issueDateTo,
 			recipientId: query.recipientId,
 		});
 		const body: CertificateList = {
-			data: data.map(toCertificateResponse),
+			data: data.map(toListItemResponse),
 			pagination: { limit: query.limit, offset: query.offset, total },
 		};
 

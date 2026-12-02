@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { app } from "@/app";
 import { deleteTestUser, getAuthCookie } from "@/libs/utils/cookie-bun-test";
+import { StarterColumnsResponseSchema } from "@/routes/v1/certificate-templates/schema";
 import { sampleDocument } from "@/routes/v1/designs/test/helpers";
 import { IssuanceResponseSchema } from "../schema";
 import { api, setup, startDraft } from "./helpers";
@@ -54,10 +55,26 @@ test("starts a draft with columns for the attributes the design needs", async ()
 	expect(issuance.columns.map((c) => [c.attribute, c.isRequired])).toEqual([
 		["[recipient.name]", true],
 		["[recipient.email]", true],
-		["[certificate.expires_on]", false],
 		["[custom.course_level]", true],
 	]);
 	expect(issuance.availableAttributes.map((a) => a.placeholder)).toContain("[custom.course_level]");
+
+	// the spreadsheet template offers the same columns as manual entry
+	const starter = StarterColumnsResponseSchema.parse(
+		await (await api(cookie, "GET", `/certificate-templates/${template.id}/columns`)).json(),
+	);
+	expect(starter.columns).toEqual(
+		issuance.columns.map(({ title, attribute, isRequired }) => ({
+			title,
+			attribute: attribute ?? "",
+			isRequired,
+		})),
+	);
+	expect(starter.columns.map((c) => c.title)).toEqual([
+		"Recipient Name",
+		"Recipient Email",
+		"Course Level",
+	]);
 	const fetched = await api(cookie, "GET", `/issuances/${issuance.id}`);
 	expect(IssuanceResponseSchema.parse(await fetched.json()).rowCount).toBe(0);
 });

@@ -61,25 +61,25 @@ test("columns: add, map, skip and protect required ones", async () => {
 	const [row] = await addPeople(cookie, issuance, [["Ada", "ada@example.com"]]);
 
 	const added = await api(cookie, "POST", `/issuances/${issuance.id}/columns`, {
-		title: "Expires",
-		attribute: "[certificate.expires_on]",
+		title: "Column 3",
+		attribute: null,
 	});
 	expect(added.status).toBe(201);
 	const expires = IssuanceColumnSchema.parse(await added.json());
 
-	// a past expiry makes the row invalid; skipping the column makes it valid again
+	// an unmapped column's values don't affect validation; it can be renamed
 	await api(cookie, "PATCH", `/issuances/${issuance.id}/rows/${row?.id}`, {
-		values: { [expires.id]: "2000-01-01" },
+		values: { [expires.id]: "anything" },
 	});
 	const rows = async () =>
 		PaginatedRowsResponseSchema.parse(
 			await (await api(cookie, "GET", `/issuances/${issuance.id}/rows`)).json(),
 		).data;
-	expect((await rows())[0]?.errors[0]?.message).toBe("Must be after the issue date");
-	await api(cookie, "PATCH", `/issuances/${issuance.id}/columns/${expires.id}`, {
-		attribute: null,
-	});
 	expect((await rows())[0]?.isValid).toBe(true);
+	const renamed = await api(cookie, "PATCH", `/issuances/${issuance.id}/columns/${expires.id}`, {
+		title: "Notes",
+	});
+	expect(IssuanceColumnSchema.parse(await renamed.json()).title).toBe("Notes");
 
 	expect(
 		(

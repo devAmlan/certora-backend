@@ -7,7 +7,9 @@ import { activeWorkspaceMiddleware } from "@/middlewares/workspace";
 import { registerDeleteCertificate } from "./delete";
 import { registerGetCertificate } from "./get";
 import { registerGetAllCertificates } from "./get-all";
+import { registerGetCertificateAttributes } from "./get-attributes";
 import { registerGetCertificateDownload } from "./get-download";
+import { registerGetCertificatePreview } from "./get-preview";
 import { registerPostBulkDeleteCertificates } from "./post-bulk-delete";
 import { registerPostBulkExportCertificates } from "./post-bulk-export";
 import { registerPostReviewCertificates } from "./post-review";
@@ -20,8 +22,11 @@ certificatesApi.use(activeWorkspaceMiddleware);
 certificatesApi.use(cacheStatusMiddleware);
 
 registerGetAllCertificates(certificatesApi);
+// before /{id}
+registerGetCertificateAttributes(certificatesApi);
 registerGetCertificate(certificatesApi);
 registerGetCertificateDownload(certificatesApi);
+registerGetCertificatePreview(certificatesApi);
 registerPostBulkDeleteCertificates(certificatesApi);
 registerPostBulkExportCertificates(certificatesApi);
 registerPostReviewCertificates(certificatesApi);

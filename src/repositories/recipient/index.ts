@@ -1,2 +1,8 @@
-export type { Recipient } from "./recipient";
-export { upsertByEmail } from "./recipient";
+export type {
+	Recipient,
+	RecipientFilters,
+	RecipientSort,
+	RecipientUpdateData,
+	RecipientWithStats,
+} from "./recipient";
+export { archiveMany, findAll, findById, updateIfExists, upsertByEmail } from "./recipient";

@@ -22,7 +22,7 @@ export type CertificateContext = {
 	expirationDate: string | null;
 	issuer: { name: string; supportEmail: string | null };
 	template: { name: string; description: string | null };
-	/** per-recipient values keyed by attribute (name, email, expiry, custom) */
+	/** per-recipient values keyed by attribute (name, email, custom) */
 	values: Readonly<Record<string, string>>;
 };
 
@@ -32,8 +32,7 @@ export function certificatePlaceholders(context: CertificateContext): Record<str
 		...context.values,
 		"[certificate.uuid]": context.code,
 		"[certificate.issued_on]": context.issueDate,
-		"[certificate.expires_on]":
-			context.values["[certificate.expires_on]"] || context.expirationDate || "",
+		"[certificate.expires_on]": context.expirationDate ?? "",
 		"[certificate.verification_url]": verificationUrl(context.code),
 		"[issuer.name]": context.issuer.name,
 		"[issuer.support_email]": context.issuer.supportEmail ?? "",

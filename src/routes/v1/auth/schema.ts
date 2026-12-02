@@ -71,6 +71,11 @@ export const MeResponseSchema = SignInResponseSchema.extend({
 		description: "Workspace the session is currently working in",
 		example: "7d4e2c1a-0b9f-4f3e-a1d2-5c6b7a8e9f00",
 	}),
+	permissions: z.record(z.string(), z.boolean()).openapi({
+		description:
+			'Everything the caller may do in the active workspace, keyed "resource.action" (every resource and action of the role matrix, with the owner\'s switchable settings applied). The API enforces the same rules.',
+		example: { "certificate.view": true, "certificate.approve": false, "certificate.export": true },
+	}),
 }).openapi("MeResponse");
 
 export const ChangePasswordSchema = z

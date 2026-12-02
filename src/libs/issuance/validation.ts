@@ -1,4 +1,4 @@
-import { EXPIRES_ON, type IssuanceAttribute, RECIPIENT_EMAIL, RECIPIENT_NAME } from "./attributes";
+import { type IssuanceAttribute, RECIPIENT_EMAIL, RECIPIENT_NAME } from "./attributes";
 
 export type RowError = { attribute: string; message: string };
 
@@ -21,13 +21,11 @@ export function todayIso(): string {
 }
 
 /**
- * Validates one row's values (keyed by attribute). `issueDate` is the planned issue date: expiry
- * must be after it. Duplicate emails are checked across rows separately.
+ * Validates one row's values (keyed by attribute). Duplicate emails are checked across rows separately.
  */
 export function validateRow(
 	values: Readonly<Record<string, string>>,
 	attributes: readonly IssuanceAttribute[],
-	issueDate: string,
 ): RowError[] {
 	const errors: RowError[] = [];
 	for (const attribute of attributes) {
@@ -43,8 +41,6 @@ export function validateRow(
 			if (value.length > MAX_EMAIL_LENGTH || !EMAIL.test(value)) add("Enter a valid email");
 		} else if (attribute.type === "date") {
 			if (!isIsoDate(value)) add("Use a date like 2026-12-31");
-			else if (attribute.placeholder === EXPIRES_ON && value <= issueDate)
-				add("Must be after the issue date");
 		} else if (value.length > MAX_TEXT_LENGTH) {
 			add(`Use at most ${MAX_TEXT_LENGTH} characters`);
 		}

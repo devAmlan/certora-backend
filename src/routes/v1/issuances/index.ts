@@ -3,6 +3,7 @@ import { handleZodError } from "@/libs/errors/main-util";
 import type { HonoEnv } from "@/libs/types/hono-types";
 import { authMiddleware } from "@/middlewares/auth";
 import { activeWorkspaceMiddleware } from "@/middlewares/workspace";
+import { invalidateCertificateCache } from "@/routes/v1/certificates/cache";
 import { registerDeleteIssuance } from "./delete";
 import { registerDeleteIssuanceColumn } from "./delete-column";
 import { registerDeleteIssuanceRow } from "./delete-row";
@@ -23,6 +24,11 @@ export const issuancesApi = new OpenAPIHono<HonoEnv>({ defaultHook: handleZodErr
 
 issuancesApi.use(authMiddleware);
 issuancesApi.use(activeWorkspaceMiddleware);
+// drafts' recipients show in the certificate list: any change to a draft makes it stale
+issuancesApi.use(async (c, next) => {
+	await next();
+	if (c.req.method !== "GET" && c.res.ok) await invalidateCertificateCache();
+});
 
 registerPostIssuance(issuancesApi);
 registerGetIssuance(issuancesApi);

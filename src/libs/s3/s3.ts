@@ -47,6 +47,37 @@ export async function putPublicAsset({
 	);
 }
 
+/** Uploads a private object: no public cache headers, read back only through the API. */
+export async function putPrivateObject({
+	key,
+	body,
+	contentType,
+}: {
+	key: string;
+	body: Uint8Array;
+	contentType: string;
+}): Promise<void> {
+	await s3().send(
+		new PutObjectCommand({
+			Bucket: assetsBucket(),
+			Key: key,
+			Body: body,
+			ContentType: contentType,
+		}),
+	);
+}
+
+/** Reads an object's bytes with the app's credentials; `null` if the key does not exist. */
+export async function getObjectBytes(key: string): Promise<Uint8Array | null> {
+	try {
+		const out = await s3().send(new GetObjectCommand({ Bucket: assetsBucket(), Key: key }));
+		return (await out.Body?.transformToByteArray()) ?? null;
+	} catch (err) {
+		if (err instanceof NoSuchKey) return null;
+		throw err;
+	}
+}
+
 /** Reads a text object (e.g. an SVG) with the app's credentials; `null` if the key does not exist. */
 export async function getTextObject(
 	key: string,

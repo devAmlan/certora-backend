@@ -85,6 +85,11 @@ export const CertificateResponseSchema = z
 					.openapi({ description: "Why it was rejected, if it was", example: null }),
 			})
 			.openapi({ description: "Approval review (certificates issued by admins and members)" }),
+		createdById: z.uuid().nullable().openapi({
+			description:
+				"Who issued it (null for drafts and deleted users). Anyone but the owner can delete only their own, and only while not issued",
+			example: UUID_EXAMPLE,
+		}),
 		verificationUrl: z.string().openapi({
 			description: "Public verification page (only works once issued)",
 			example: "https://app.example.com/verify/7K2QX9M4A1BZ0P3R",
@@ -98,14 +103,36 @@ export const CertificateResponseSchema = z
 	})
 	.openapi("Certificate");
 
+/**
+ * A row of the certificate list: a certificate, or a recipient of a draft issuance (`status:
+ * draft`, with `issuanceId` to continue it; no code, recipient id or issue date yet).
+ */
+export const CertificateListItemSchema = CertificateResponseSchema.extend({
+	recipient: z
+		.object({
+			id: z
+				.uuid()
+				.nullable()
+				.openapi({ description: "Recipient id; null for drafts", example: UUID_EXAMPLE }),
+			name: z.string().openapi({ description: "Recipient name", example: "Ishaan Gupta" }),
+			email: z.string().openapi({ description: "Recipient email", example: "ishaan@example.com" }),
+		})
+		.openapi({ description: "Who the certificate is for" }),
+	issueDate: DateSchema.nullable().openapi({ description: "Issue date; null for drafts" }),
+	issuanceId: z.uuid().nullable().openapi({
+		description: "For drafts: the issuance to continue; null for certificates",
+		example: null,
+	}),
+}).openapi("CertificateListItem");
+
 export const PaginatedCertificateResponseSchema = z
 	.object({
-		data: CertificateResponseSchema.array().openapi({ description: "Certificates" }),
+		data: CertificateListItemSchema.array().openapi({ description: "Certificates and drafts" }),
 		pagination: z
 			.object({
 				limit: z.number().int().openapi({ description: "Page size", example: 100 }),
 				offset: z.number().int().openapi({ description: "Rows skipped", example: 0 }),
-				total: z.number().int().openapi({ description: "Total matching certificates", example: 2 }),
+				total: z.number().int().openapi({ description: "Total matching rows", example: 2 }),
 			})
 			.openapi({ description: "Pagination info" }),
 	})
@@ -118,6 +145,27 @@ export const CertificateIdParamSchema = z.object({
 		param: { name: "id", in: "path" },
 	}),
 });
+
+/** `[custom.<snake_case_key>]`, as designs name their custom attributes */
+const ATTRIBUTE_PLACEHOLDER = /^\[custom\.[a-z0-9]+(?:_[a-z0-9]+)*\]$/;
+
+/** A JSON object in a query param: attribute placeholder → the values to match (1–50 each, up to 10 attributes). */
+const AttributeFilterSchema = z
+	.string()
+	.max(4000)
+	.transform((value, ctx) => {
+		try {
+			return JSON.parse(value) as unknown;
+		} catch {
+			ctx.addIssue({ code: "custom", message: "Must be a JSON object" });
+			return z.NEVER;
+		}
+	})
+	.pipe(
+		z
+			.record(z.string().regex(ATTRIBUTE_PLACEHOLDER), z.array(z.string().max(200)).min(1).max(50))
+			.refine((filters) => Object.keys(filters).length <= 10, "At most 10 attributes"),
+	);
 
 export const CertificateQuerySchema = z.object({
 	limit: z.coerce
@@ -165,7 +213,35 @@ export const CertificateQuerySchema = z.object({
 		.uuid()
 		.optional()
 		.openapi({ description: "Only this recipient", example: UUID_EXAMPLE }),
+	attribute: AttributeFilterSchema.optional().openapi({
+		type: "string",
+		description:
+			"Custom attribute values to match, as a JSON object of placeholder → values; a certificate matches when its value is one of them. Drafts are left out.",
+		example: '{"[custom.college]":["SRM University"]}',
+	}),
+	attributeNot: AttributeFilterSchema.optional().openapi({
+		type: "string",
+		description:
+			"Custom attribute values to exclude, as a JSON object of placeholder → values; certificates without a value are kept",
+		example: '{"[custom.college]":["SRM University"]}',
+	}),
 });
+
+export const CertificateAttributesResponseSchema = z
+	.object({
+		data: z
+			.object({
+				placeholder: z.string().openapi({ example: "[custom.college]" }),
+				label: z.string().openapi({ description: "Label from the designs", example: "College" }),
+				type: z.enum(["text", "date", "email"]).openapi({ example: "text" }),
+				values: z.array(z.string()).openapi({
+					description: "Distinct values, most used first (up to 100)",
+					example: ["SRM University", "Northfield College"],
+				}),
+			})
+			.array(),
+	})
+	.openapi("CertificateAttributes");
 
 export const BulkDeleteCertificatesSchema = z
 	.object({
@@ -180,7 +256,8 @@ export const BulkDeleteCertificatesSchema = z
 export const BulkDeleteResponseSchema = z
 	.object({
 		deleted: z.number().int().openapi({
-			description: "Certificates archived (missing or already deleted ids are skipped)",
+			description:
+				"Certificates archived. Missing or already deleted ids are skipped, and so are ones the caller may not delete (anyone but the owner: only certificates they created that aren't issued)",
 			example: 10,
 		}),
 	})

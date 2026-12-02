@@ -360,7 +360,7 @@ Ends the session and clears the cookie. Succeeds even when not signed in. `204`.
 
 ### `POST /v1/auth/change-password`
 
-Body: `{ "currentPassword", "newPassword" (8–128) }`. Signs out the user's other sessions. `204`. Errors: `400` (wrong current password).
+Body: `{ "currentPassword", "newPassword" (8–128) }`. Signs the user out everywhere, **including this session** (the cookie is cleared), so they sign in again with the new password. `204`. Errors: `400` (wrong current password).
 
 ### `GET /v1/auth/me`
 
@@ -436,6 +436,16 @@ Sidebar usage meter.
 
 ---
 
+### Permissions (owner only)
+
+Switchable permissions; today only `certificate.export` (bulk export, single PDF/PNG download, Export History re-download). Resolution: person's exception → role setting → default (on for every role). The owner always has everything. Changes publish a `permissions.changed` live event. `GET /v1/auth/me` returns the caller's values as `permissions`.
+
+- `GET /v1/workspace/permissions` → `{ permissions: [{ key, label, description }], roles: { owner|admin|member|designer: { "certificate.export": bool } }, members: [{ userId, overrides }] }`
+- `PUT /v1/workspace/permissions/roles/{role}` (admin \| member \| designer), body `{ "certificate.export": bool }` → same shape.
+- `PUT /v1/workspace/permissions/members/{userId}`, body `{ "certificate.export": true | false | null }` (`null` = follow role) → same shape. `400` for the owner, `404` if not a member.
+
+Blocked callers get `403` from the export/download endpoints.
+
 ### Team members
 
 No invitation emails: an owner creates the teammate's account and shares the sign-in details. Accounts created this way get no personal workspace, so they sign in straight into this one. Roles: one `owner`, plus `admin` / `member` (see RBAC).
@@ -492,7 +502,7 @@ Payloads carry ids and counts only; clients refetch what they display.
 - `issued`: certificates whose `issuedAt` falls in the window (pending and rejected ones aren't issued; deleted ones still count).
 - `downloaded`: certificates a recipient downloaded from the public page (`GET /v1/public/certificates/{code}/download`), each counted once per window (once per month in `months`). Staff downloads and exports don't count. Logged in `certificate_event`.
 
-**Planned (not built):** `viewed` and `shared` (record from the public page as more `certificate_event` types) and email `opened` (needs sending emails). The separate `GET /v1/dashboard/delivery-summary` was folded into `months` above.
+**Planned (not built):** `viewed` and `shared` (record from the public page as more `certificate_event` types) and email `opened` (v2, needs sending emails). The separate `GET /v1/dashboard/delivery-summary` was folded into `months` above.
 
 ### `GET /v1/dashboard/value-delivered`
 
@@ -937,7 +947,7 @@ Body:
 | `scheduledAt`    | timestamp \| null | Issue later instead of now (EventBridge Scheduler) |
 | `sendEmail`      | boolean           | Default `true`                                     |
 
-Only valid rows are issued; invalid rows are reported and skipped. Rows are re-validated against `issueDate` first. The design document is frozen at this point, so later design edits never change these certificates. Issuing runs as a background job: it creates or reuses a Recipient per email, generates each certificate's UUID and 16-character `code`, and counts toward the workspace usage limit (re-checked per batch under a per-workspace lock). The job is idempotent per row. Repeating the `Idempotency-Key` returns the original `202`; a different key after issuing returns `409`. `sendEmail` is stored but no emails are sent yet.
+Only valid rows are issued; invalid rows are reported and skipped. Rows are re-validated against `issueDate` first. The design document is frozen at this point, so later design edits never change these certificates. Issuing runs as a background job: it creates or reuses a Recipient per email, generates each certificate's UUID and 16-character `code`, and counts toward the workspace usage limit (re-checked per batch under a per-workspace lock). The job is idempotent per row. Repeating the `Idempotency-Key` returns the original `202`; a different key after issuing returns `409`. `sendEmail` is stored but no emails are sent: email is **v2** (see [Roadmap](#roadmap-v2)).
 
 `202` → `{ "jobId": "<uuid>", "status": "queued", "issuableRowCount": 118, "skippedRowCount": 2 }`.
 Errors: `400` (missing `Idempotency-Key`, or expiration not after the issue date), `409` (not a draft, or no valid rows), `422` (`UNPROCESSABLE_ENTITY`: would exceed the plan's certificate usage).
@@ -958,7 +968,7 @@ Errors: `400` (missing `Idempotency-Key`, or expiration not after the issue date
 
 "All Certificates", dashboard "Recent Certificates", recipient profile.
 
-**Built so far:** `GET /v1/certificates` (search; `certificateTemplateId`, `status`, `issueDateFrom/To`, `recipientId` filters, with `…Not` for template and status) `GET /v1/certificates/{id}`, `DELETE /v1/certificates/{id}` and `POST /v1/certificates/bulk-delete` (owners and admins; archived certificates still count toward plan usage), `GET /v1/certificates/{id}/download`, and `POST /v1/certificates/bulk-export` (body `{ ids, format: "csv" | "json" | "pdf" | "png" }`; PDF/PNG come as a ZIP, max 100; runs in the request until §11 exports exist). `expired` is derived (issued, past `expirationDate`). Engagement and email fields are `false` / `not_sent` until tracking and emails exist. The other endpoints in this section are not built yet.
+**Built so far:** `GET /v1/certificates` (search; `certificateTemplateId`, `status`, `issueDateFrom/To`, `recipientId` filters, with `…Not` for template and status) `GET /v1/certificates/{id}`, `DELETE /v1/certificates/{id}` and `POST /v1/certificates/bulk-delete` (owners and admins; archived certificates still count toward plan usage), `GET /v1/certificates/{id}/download`, and `POST /v1/certificates/bulk-export` (body `{ ids, format: "csv" | "json" | "pdf" | "png" }`; PDF/PNG come as a ZIP, max 100; runs in the request and keeps a copy in Export History, §11). `expired` is derived (issued, past `expirationDate`). Engagement and email fields are `false` / `not_sent` until tracking and emails exist. The other endpoints in this section are not built yet.
 
 Query: list params (`search` matches recipient name, email and certificate `code`) plus:
 
@@ -1011,6 +1021,8 @@ Issues a `draft` certificate. Headers: `Idempotency-Key`. Body: `{ "sendEmail": 
 `200` → Certificate. Errors: `409` (not a draft), `422` (plan certificate usage exhausted).
 
 ### `POST /v1/certificates/{id}/resend-email`
+
+**v2.** Not in v1 (see [Roadmap](#roadmap-v2)).
 
 Headers: `Idempotency-Key`. `202` → `{ "status": "queued" }`. Errors: `409` (not issued).
 
@@ -1068,19 +1080,23 @@ Certificates issued by an **owner** are issued directly. Certificates issued by 
 
 Every certificate counts toward the plan's yearly usage when it is created, whatever happens to it later (pending, rejected or deleted ones included).
 
-Certificates carry `review: { reviewedAt, rejectionReason }`. All three endpoints take `{ "ids": uuid[] }` (1–1000) and return `{ "updated": number, "skipped": number }`; certificates in the wrong status are skipped.
+Certificates carry `review: { reviewedAt, rejectionReason }`. All four endpoints take `{ "ids": uuid[] }` (1–1000) and return `{ "updated": number, "skipped": number }`; certificates in the wrong status are skipped.
 
 #### `POST /v1/certificates/bulk-approve`
 
-Owners only. `pending_approval` → `issued`.
+Owners only. `pending_approval` or `rejected` → `issued`. A certificate that was issued before (rejected after issuing) keeps its original `issuedAt`.
 
 #### `POST /v1/certificates/bulk-reject`
 
-Owners only. Body adds optional `reason` (≤ 500 chars). `pending_approval` → `rejected`.
+Owners only. Body adds optional `reason` (≤ 500 chars). `pending_approval` or `issued` → `rejected`. Rejecting an issued certificate takes its verification page offline.
 
 #### `POST /v1/certificates/bulk-submit`
 
 Any role. `rejected` → `pending_approval` (clears the reason).
+
+#### `POST /v1/certificates/bulk-unapprove`
+
+Owners only. `issued` → `pending_approval` (clears `issuedAt`); undoes an approval. The verification page goes offline.
 
 ### Bulk actions (table selection)
 
@@ -1094,11 +1110,13 @@ Headers: `Idempotency-Key`. Body: `{ "ids": uuid[] }`. `202` → `{ "queued": 10
 
 #### Export
 
-See §11 (`POST /v1/exports` with `resource: "certificates"`).
+`POST /v1/certificates/bulk-export` (built). Each export is kept in Export History, §11.
 
 ---
 
 ## 10. Recipients
+
+**Built:** all endpoints below. Permissions: everyone views; owners and admins rename and delete (`recipient` in the RBAC matrix). Recipient `createdAt` = first issued; `lastCertifiedAt` = latest issued certificate (`null` if none issued yet); counts exclude deleted certificates. Issuing to a deleted recipient's email restores them. List filters on the recipient: `createdAtFrom`, `createdAtTo` (UTC dates, inclusive). List `sort`: `createdAt`, `name`, `lastCertifiedAt` (prefix `-` for descending; default `-createdAt`); certificate filters supported: `certificateTemplateId(Not)`, `status(Not)`, `issueDateFrom`, `issueDateTo` (a recipient matches when one live certificate matches all of them). Activity records only `downloaded` so far (viewed/shared later, `email_sent` is v2); each item is `{ id, type, format, occurredAt, certificate: { id, code, name, certificateTemplateName } }`.
 
 ### `GET /v1/recipients`
 
@@ -1134,7 +1152,7 @@ Certificates tab. Same query and response as `GET /v1/certificates` scoped to th
 
 Activity tab.
 
-Query: list params, `type` (`email_sent` \| `viewed` \| `downloaded` \| `shared` \| `added_to_profile`), `from`, `to`.
+Query: list params, `type` (`email_sent` (v2) \| `viewed` \| `downloaded` \| `shared` \| `added_to_profile`), `from`, `to`.
 
 `200` → paginated list of `{ "id", "type", "certificateId", "channel", "occurredAt" }`.
 
@@ -1142,43 +1160,37 @@ Query: list params, `type` (`email_sent` \| `viewed` \| `downloaded` \| `shared`
 
 ## 11. Exports
 
-### `POST /v1/exports`
+Export History (Settings › User › Export History). Each person sees **only their own** exports in the active workspace. All roles have `export: view`.
 
-Body:
+**Built so far:** exports are instant. `POST /v1/certificates/bulk-export` still returns the file in the response, and also keeps a copy (private S3 key `exports/{workspaceId}/{exportId}/{fileName}`, a `data_export` row). Saving the copy never fails the download: if S3 or the insert fails, it is logged and the export just isn't listed. Exports are listed and downloadable for **14 days** (`EXPORT_RETENTION_DAYS`). Add an S3 lifecycle rule that expires the `exports/` prefix after 14 days, and make sure the CDN (`ASSETS_CDN_URL`) does not serve `exports/`.
 
-| Field      | Type                           | Notes                                                                                   |
-| ---------- | ------------------------------ | --------------------------------------------------------------------------------------- |
-| `resource` | `certificates` \| `recipients` |                                                                                         |
-| `ids`      | uuid[]                         | Optional; export these only                                                             |
-| `filters`  | object                         | Optional; same filter fields as the resource's list endpoint, used when `ids` is absent |
-| `format`   | `csv` \| `xlsx` \| `pdf_zip`   | `pdf_zip` only for certificates                                                         |
-
-Processed by an SQS worker; the file is stored in S3. `202` → Export (`status: "queued"`).
+**Planned:** background exports (`POST /v1/exports` with `ids` or `filters`, `202` + a live event when ready) to lift the 100-file limit on PDF/PNG ZIPs, and recipient exports.
 
 ### `GET /v1/exports`
 
-Export history. Query: list params.
+Query: `limit` (1–100, default 20), `offset`, `sort` (`createdAt` \| `-createdAt`, default newest first).
 
 `200` → paginated list of Export:
 
 ```json
 {
 	"id": "<uuid>",
-	"resource": "recipients",
-	"format": "csv",
-	"status": "succeeded",
-	"rowCount": 120,
-	"downloadUrl": "https://…",
-	"expiresAt": "…",
-	"createdAt": "…"
+	"resource": "certificates",
+	"format": "pdf",
+	"fileName": "certificates-pdf-2026-12-01.zip",
+	"contentType": "application/zip",
+	"sizeBytes": 107000,
+	"itemCount": 12,
+	"createdAt": "2026-12-01T16:51:00.000Z",
+	"expiresAt": "2026-12-15T16:51:00.000Z"
 }
 ```
 
-`downloadUrl` is a presigned S3 URL. Exports are deleted 14 days after creation.
+`format`: `csv` / `json` are data files; `pdf` / `png` are a ZIP of rendered certificates (the UI shows these as "Files export (ZIP)").
 
-### `GET /v1/exports/{id}`
+### `GET /v1/exports/{id}/download`
 
-`200` → Export.
+`200` → the file as an attachment. `404` if it's someone else's export, expired, or missing from storage.
 
 ---
 
@@ -1265,9 +1277,26 @@ Body: `{ "type": "viewed" | "downloaded" | "shared" | "added_to_profile", "chann
 
 ### `GET /v1/public/email/open/{token}`
 
+**v2.** Not in v1 (see [Roadmap](#roadmap-v2)).
+
 Email open tracking pixel. `200` → 1×1 transparent image.
 
 ---
+
+## Roadmap: v2
+
+Deferred to v2. Don't build these in v1. The frontend hides their UI (commented out with a `v2 (email):` marker; `grep -rn "v2 (email)" src` in the frontend finds every spot).
+
+**Email (everything related to sending email):**
+
+- Sending certificate emails on issue (`sendEmail` is accepted and stored, but nothing is sent).
+- `POST /v1/certificates/{id}/resend-email` and bulk resend.
+- Email delivery status on certificates (`email.status` stays `not_sent`, `email.isOpened` stays `false`), the "Email" filters (sent / not sent, opened / not opened) and the "Email sent" status icon.
+- Open tracking: `GET /v1/public/email/open/{token}`, the email `opened` dashboard metric, `email_sent` recipient activity.
+- Email templates (sidebar "Email Templates", the certificate template "Email Settings" tab), the "Emails" workflow and workspace email settings / custom sender.
+- Team member invite emails (members are created directly in v1).
+
+**Later (not scheduled):** workspace branding (logo, colors and footer on the public page, custom domain).
 
 ## Not covered
 

@@ -227,3 +227,28 @@ export const CertificateTemplateOptionsResponseSchema = z
 		durationUnits: OptionSchema.array().openapi({ description: "Duration units" }),
 	})
 	.openapi("CertificateTemplateOptions");
+
+export const StarterColumnsQuerySchema = z.object({
+	designId: z.uuid().optional().openapi({
+		description: "Design to issue with; defaults to the first attached design",
+		example: UUID_EXAMPLE,
+	}),
+});
+
+export const StarterColumnsResponseSchema = z
+	.object({
+		columns: z
+			.array(
+				z.object({
+					title: z.string().openapi({ description: "Column heading", example: "Recipient Name" }),
+					attribute: z
+						.string()
+						.openapi({ description: "Placeholder it fills", example: "[recipient.name]" }),
+					isRequired: z
+						.boolean()
+						.openapi({ description: "Must have a value in every row", example: true }),
+				}),
+			)
+			.openapi({ description: "Columns, in order" }),
+	})
+	.openapi("CertificateTemplateStarterColumns");

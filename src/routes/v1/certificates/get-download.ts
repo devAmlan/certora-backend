@@ -14,7 +14,7 @@ const route = createRoute({
 	description:
 		"The certificate rendered from the design as it was when issued, as a PDF or PNG attachment.",
 	path: "/{id}/download",
-	middleware: [requirePermission("certificate", "view")] as const,
+	middleware: [requirePermission("certificate", "export")] as const,
 	request: { params: CertificateIdParamSchema, query: DownloadQuerySchema },
 	responses: {
 		200: {

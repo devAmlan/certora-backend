@@ -162,3 +162,66 @@ export const MemberIdParamSchema = z.object({
 		param: { name: "userId", in: "path" },
 	}),
 });
+
+const PermissionFlagSchema = z.boolean().openapi({ description: "Allowed", example: true });
+
+/** One flag per switchable permission (see `libs/rbac/toggleable.ts`). */
+export const PermissionMapSchema = z
+	.object({ "certificate.export": PermissionFlagSchema })
+	.openapi("PermissionMap");
+
+export const PermissionSettingsResponseSchema = z
+	.object({
+		permissions: z
+			.array(
+				z.object({
+					key: z
+						.enum(["certificate.export"])
+						.openapi({ description: "Permission key", example: "certificate.export" }),
+					label: z
+						.string()
+						.openapi({ description: "Name to show", example: "Export & download certificates" }),
+					description: z
+						.string()
+						.openapi({ description: "What it covers", example: "Bulk export, single downloads…" }),
+				}),
+			)
+			.openapi({ description: "Permissions the owner can switch" }),
+		roles: z
+			.object({
+				owner: PermissionMapSchema,
+				admin: PermissionMapSchema,
+				member: PermissionMapSchema,
+				designer: PermissionMapSchema,
+			})
+			.openapi({ description: "Each role's setting (the owner's is always on)" }),
+		members: z
+			.array(
+				z.object({
+					userId: z.uuid().openapi({
+						description: "Member's user id",
+						example: "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+					}),
+					overrides: PermissionMapSchema.partial().openapi({
+						description: "Exceptions that win over the role; missing = follows the role",
+					}),
+				}),
+			)
+			.openapi({ description: "People with exceptions" }),
+	})
+	.openapi("PermissionSettings");
+
+export const RoleParamSchema = z.object({
+	role: TeammateRoleSchema.openapi({ param: { name: "role", in: "path" } }),
+});
+
+export const PutRolePermissionsSchema = PermissionMapSchema.partial().openapi("PutRolePermissions");
+
+export const PutMemberPermissionsSchema = z
+	.object({
+		"certificate.export": z.boolean().nullable().optional().openapi({
+			description: "true = allowed, false = blocked, null = follow their role",
+			example: false,
+		}),
+	})
+	.openapi("PutMemberPermissions");

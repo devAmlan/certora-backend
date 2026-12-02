@@ -1,4 +1,4 @@
-import { EXPIRES_ON, type IssuanceAttribute, RECIPIENT_EMAIL, RECIPIENT_NAME } from "./attributes";
+import { type IssuanceAttribute, RECIPIENT_EMAIL, RECIPIENT_NAME } from "./attributes";
 
 /** lower-case letters and digits only, so "Recipient E-mail" and "recipient_email" compare equal */
 function normalize(text: string): string {
@@ -9,7 +9,6 @@ function normalize(text: string): string {
 const ALIASES: Record<string, string[]> = {
 	[RECIPIENT_NAME]: ["name", "fullname", "recipient", "participant", "attendee", "student"],
 	[RECIPIENT_EMAIL]: ["email", "emailaddress", "mail", "recipientemailaddress"],
-	[EXPIRES_ON]: ["expiry", "expires", "expirydate", "expirationdate", "expireson", "validuntil"],
 };
 
 /**

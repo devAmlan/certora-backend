@@ -2,6 +2,7 @@ import { createRoute } from "@hono/zod-openapi";
 import { openApiErrorResponses } from "@/libs/errors/errorResponses";
 import { rateLimit } from "@/middlewares/rate-limit";
 import { create as recordEvent } from "@/repositories/certificate-event";
+import { announceDownload } from "@/services/activity-service";
 import { renderCertificate } from "@/services/certificate-render-service";
 import { issuedCertificateOr404 } from "./certificate-lookup";
 import type { publicApi } from "./index";
@@ -42,11 +43,13 @@ export const registerGetPublicCertificateDownload = (api: typeof publicApi) =>
 			certificateId: certificate.id,
 			type: "downloaded",
 			format,
-		}).catch((err: unknown) =>
-			console.error(
-				"❌ [public] download event not recorded:",
-				err instanceof Error ? err.message : err,
-			),
+		}).then(
+			() => announceDownload(certificate.workspaceId),
+			(err: unknown) =>
+				console.error(
+					"❌ [public] download event not recorded:",
+					err instanceof Error ? err.message : err,
+				),
 		);
 		return c.body(new Uint8Array(file.bytes), 200, {
 			"Content-Type": file.contentType,

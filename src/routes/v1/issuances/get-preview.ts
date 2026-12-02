@@ -8,7 +8,9 @@ import { requirePermission } from "@/middlewares/rbac";
 import { findById as findTemplate } from "@/repositories/certificate-template";
 import { findDocument } from "@/repositories/design";
 import { findById, findRow, listColumns, listRowsPage } from "@/repositories/issuance";
+import { workspaceAssetResolver } from "@/services/asset-service";
 import { attributeValues } from "@/services/issuance-service";
+import { hasPermission } from "@/services/permission-service";
 import type { issuancesApi } from "./index";
 import { BinaryResponseSchema, IssuanceIdParamSchema, PreviewQuerySchema } from "./schema";
 
@@ -21,7 +23,7 @@ const route = createRoute({
 	tags: ["issuance"],
 	summary: "Preview a certificate",
 	description:
-		"Renders the certificate for one row (default: the first valid row) as PNG or PDF, with a sample certificate code. 409: no valid rows.",
+		"Renders the certificate for one row (default: the first valid row) as PNG or PDF, with a sample certificate code. The PDF is a download, so it needs the export permission (403 otherwise); the PNG is the on-screen preview. 409: no valid rows.",
 	path: "/{id}/preview",
 	middleware: [requirePermission("issuance", "view")] as const,
 	request: { params: IssuanceIdParamSchema, query: PreviewQuerySchema },
@@ -42,6 +44,15 @@ export const registerGetIssuancePreview = (api: typeof issuancesApi) =>
 		const { id } = c.req.valid("param");
 		const { rowId, format } = c.req.valid("query");
 		const workspace = c.get("workspace");
+		if (
+			format === "pdf" &&
+			!(await hasPermission(workspace.id, c.get("user").id, workspace.role, "certificate.export"))
+		) {
+			throw new OpenStatusApiError({
+				code: "FORBIDDEN",
+				message: "The workspace owner has turned this off for you",
+			});
+		}
 		const issuance = await findById(id, workspace.id);
 		if (!issuance)
 			throw new OpenStatusApiError({ code: "NOT_FOUND", message: "Issuance not found" });
@@ -79,7 +90,9 @@ export const registerGetIssuancePreview = (api: typeof issuancesApi) =>
 			values: attributeValues(row.values, columns),
 		});
 		// validated against DesignDocumentSchema when the design was saved
-		const { html, page } = await renderDesignHtml(document as RenderableDocument, values);
+		const { html, page } = await renderDesignHtml(document as RenderableDocument, values, {
+			resolveAsset: workspaceAssetResolver(c.get("workspace").id),
+		});
 		const headers = { "Cache-Control": "no-store" };
 		if (format === "pdf") {
 			const pdf = await renderPdf(html, page);
